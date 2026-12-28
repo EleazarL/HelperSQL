@@ -200,6 +200,7 @@ export interface AppSettings {
   launchOnStartup: boolean;
   autoUpdate: boolean;
   lastSeenReleaseVersion: string;
+  chatFontSize: number;
   maxRows: number;
   queryTimeoutSec: number;
   learnedKeywords: string[];

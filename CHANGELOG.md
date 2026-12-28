@@ -4,6 +4,15 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
+## v1.3 — Responsive total en todos los apartados y Tamaño de letra en Chat
+
+### Novedades
+- **Actualizaciones y Notas Release 100% responsive:** se eliminó el límite de ancho fijo; ahora aprovecha todo el ancho en pantallas grandes con un grid adaptable (`1 → 2 → 3` columnas) y un botón principal mucho más llamativo de **Buscar actualizaciones** (y **Actualizar y reiniciar**).
+- **Configuración → Chat (Tamaño de letra):** nueva pestaña para ajustar el tamaño de letra del chat (`12px` a `20px`) con botones rápidos (*Compacta, Normal, Grande, Muy grande*), control fino y **vista previa en vivo**. Se aplica a mensajes, código SQL, tablas de resultados y caja de escritura.
+- **Pase responsive global obligatorio:** **Configuración**, **Esquema Real**, **Recetario SQL** y **Plugins DBA** ahora se adaptan limpiamente desde ventanas compactas (`320px`) hasta pantalla completa (`1920px+`).
+
+---
+
 ## v1.2.8 — Campanita de notificaciones, actualización automática opcional e inicio con Windows
 
 ### Novedades

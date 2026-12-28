@@ -19,6 +19,7 @@ interface SqlCodeCardProps {
   title: string;
   sql: string;
   database: string;
+  fontSize?: number;
   isFavorite: boolean;
   initialExplanation?: string[];
   onOpenKeyword: (kw: string) => void;
@@ -36,6 +37,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   title,
   sql,
   database,
+  fontSize = 13,
   isFavorite,
   initialExplanation,
   onOpenKeyword,
@@ -162,7 +164,10 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
       </div>
 
       {/* SQL Code */}
-      <pre className="p-3 font-mono text-xs text-slate-200 overflow-x-auto leading-relaxed whitespace-pre">
+      <pre
+        style={{ fontSize: `${Math.max(11, fontSize - 1)}px` }}
+        className="p-3 font-mono text-slate-200 overflow-x-auto leading-relaxed whitespace-pre"
+      >
         {renderedTokens}
       </pre>
 
@@ -211,7 +216,10 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
 
       {/* Explanation Panel */}
       {showSteps && (aiExplain || (initialExplanation && initialExplanation.length > 0)) && (
-        <div className="px-3 py-2.5 border-t border-slate-800 bg-slate-900/50 space-y-1.5 text-slate-300">
+        <div
+          style={{ fontSize: `${Math.max(12, fontSize - 1)}px` }}
+          className="px-3 py-2.5 border-t border-slate-800 bg-slate-900/50 space-y-1.5 text-slate-300"
+        >
           {aiExplain ? (
             <div className="whitespace-pre-wrap leading-relaxed">{aiExplain}</div>
           ) : (
@@ -255,7 +263,10 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
           ) : (
             <>
               <div className="max-h-64 overflow-auto">
-                <table className="w-full text-xs border-collapse">
+                <table
+                  style={{ fontSize: `${Math.max(12, fontSize - 1)}px` }}
+                  className="w-full border-collapse"
+                >
                   <thead className="sticky top-0 bg-slate-900">
                     <tr>
                       {result.columns.map((col) => (

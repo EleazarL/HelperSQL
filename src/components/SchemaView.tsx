@@ -249,7 +249,7 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
       </div>
 
       {/* Table Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
         {filteredTables.slice(0, 60).map((t) => {
           const label = displayName(t.fullName, t.name);
           return (

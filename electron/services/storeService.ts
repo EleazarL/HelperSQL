@@ -29,6 +29,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   launchOnStartup: false,
   autoUpdate: false,
   lastSeenReleaseVersion: '',
+  chatFontSize: 13,
   maxRows: 300,
   queryTimeoutSec: 30,
   learnedKeywords: [],
@@ -81,9 +82,13 @@ export class StoreService {
         return structuredClone(DEFAULT_SETTINGS);
       }
       const raw = JSON.parse(fs.readFileSync(this.settingsPath, 'utf8')) as Partial<AppSettings>;
+      const rawFont = Number(raw.chatFontSize);
+      const chatFontSize =
+        Number.isFinite(rawFont) && rawFont >= 12 && rawFont <= 20 ? Math.round(rawFont) : 13;
       const merged: AppSettings = {
         ...structuredClone(DEFAULT_SETTINGS),
         ...raw,
+        chatFontSize,
         ai: {
           ...DEFAULT_SETTINGS.ai,
           ...(raw.ai || {}),

@@ -31,8 +31,8 @@ const PLANNED_PLUGINS = [
 
 export const DbaView: React.FC = () => {
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto p-3 sm:p-4 bg-slate-950 text-xs">
-      <div className="max-w-xl mx-auto w-full my-auto space-y-4 py-4">
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto p-3 sm:p-4 lg:p-5 bg-slate-950 text-xs">
+      <div className="w-full max-w-5xl mx-auto my-auto space-y-4 py-4">
         <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 text-center">
           <div className="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400 flex items-center justify-center mx-auto">
             <Database className="w-5 h-5" />
@@ -42,14 +42,14 @@ export const DbaView: React.FC = () => {
               Próximamente
             </span>
             <h2 className="font-semibold text-base text-slate-100">Plugins DBA</h2>
-            <p className="text-slate-400 leading-relaxed">
+            <p className="text-slate-400 leading-relaxed max-w-2xl mx-auto">
               Esta sección está en preparación para futuras versiones de HelperSQL. Permitirá
               monitorear tus servidores SQL Server en modo solo lectura desde un panel dedicado.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {PLANNED_PLUGINS.map((item) => (
             <div
               key={item.title}
