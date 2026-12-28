@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, GitBranch, MessageSquare, RefreshCw, Search } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  GitBranch,
+  RefreshCw,
+  Search,
+  Table2,
+  TerminalSquare
+} from 'lucide-react';
 import { DatabaseSchema, RelationPathResult } from '../types';
 
 interface SchemaViewProps {
@@ -83,7 +91,7 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
 
   if (!schema || !connectionId || !sessionId) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6 text-xs text-slate-400 text-center">
+      <div className="flex-1 flex items-center justify-center p-6 text-xs text-ink-secondary text-center bg-canvas">
         Selecciona o crea una sesión arriba para explorar el esquema real de esa base de datos.
       </div>
     );
@@ -112,44 +120,47 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
     schema.engine === 'sqlite' ? name : fullName;
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto p-2.5 sm:p-3 space-y-3 text-xs bg-slate-950">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3 text-xs bg-canvas">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-line-subtle">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <h2 className="font-semibold text-sm text-slate-100 truncate">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Table2 className="w-4 h-4 text-copper-400 shrink-0" />
+            <h2 className="font-semibold text-sm text-ink-primary truncate">
               Esquema real — {sessionTitle || schema.database}
             </h2>
             {schemaFilter && (
-              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px]">
+              <span className="px-1.5 py-0.5 rounded bg-copper-500/15 border border-copper-500/35 text-copper-300 font-mono text-[10px]">
                 [{schemaFilter}]
               </span>
             )}
           </div>
-          <p className="text-slate-400 truncate">
-            {schema.database} · {scopedTables.length} tablas · {scopedFks.length} FKs ·{' '}
-            {schema.routines.length} vistas/SPs
+          <p className="text-ink-secondary font-mono text-[11px] truncate mt-0.5 tabular-nums">
+            {schema.database} · <span className="text-ink-primary">{scopedTables.length}</span> tablas ·{' '}
+            <span className="text-ink-primary">{scopedFks.length}</span> FKs ·{' '}
+            <span className="text-ink-primary">{schema.routines.length}</span> vistas/SPs
           </p>
         </div>
         <button
           onClick={onReloadSchema}
-          className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+          className="px-2.5 py-1.5 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
-          Recargar
+          <RefreshCw className="w-3.5 h-3.5 text-copper-400" />
+          Recargar esquema
         </button>
       </div>
 
-      {/* Relation Checker (Responsive for 320px+) */}
-      <div className="p-2.5 sm:p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-2">
-        <div className="font-semibold text-slate-200 flex items-center gap-1.5">
-          <GitBranch className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-          ¿Se relacionan estas dos tablas?
+      {/* FK Relation Pathfinder (Responsive 320px -> 1920px) */}
+      <div className="p-3 rounded-lg bg-panel border border-line-subtle space-y-2.5">
+        <div className="font-semibold text-ink-primary flex items-center gap-1.5">
+          <GitBranch className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+          Buscador de relaciones FK entre tablas
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr_auto] items-center gap-2">
           <select
             value={effectiveA}
             onChange={(e) => setTableA(e.target.value)}
-            className="w-full min-w-0 bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200"
+            className="w-full min-w-0 bg-code border border-line-strong focus:border-copper-500 rounded-md px-2.5 py-1.5 text-ink-primary font-mono text-[11px] focus:outline-none"
           >
             {scopedTables.map((t) => (
               <option key={t.fullName} value={t.fullName}>
@@ -157,11 +168,11 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
               </option>
             ))}
           </select>
-          <span className="text-slate-500 text-center hidden sm:inline">↔</span>
+          <span className="text-ink-muted font-mono text-center hidden sm:inline">↔</span>
           <select
             value={effectiveB}
             onChange={(e) => setTableB(e.target.value)}
-            className="w-full min-w-0 bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200"
+            className="w-full min-w-0 bg-code border border-line-strong focus:border-copper-500 rounded-md px-2.5 py-1.5 text-ink-primary font-mono text-[11px] focus:outline-none"
           >
             {scopedTables.map((t) => (
               <option key={t.fullName} value={t.fullName}>
@@ -171,28 +182,29 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
           </select>
           <button
             onClick={handleCheckRelation}
-            className="w-full sm:w-auto px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-medium cursor-pointer shrink-0"
+            className="w-full sm:w-auto px-3 py-1.5 rounded-md bg-copper-500 hover:bg-copper-400 text-canvas font-semibold cursor-pointer shrink-0 transition-colors"
           >
             Buscar FK
           </button>
         </div>
 
         {relResult && (
-          <div className="pt-2 border-t border-slate-800 space-y-2">
+          <div className="pt-2.5 border-t border-line-subtle space-y-2">
             {!relResult.found ? (
-              <div className="text-rose-400">
+              <div className="text-rose-400 font-mono text-[11px]">
                 No existe relación por llave foránea entre estas dos tablas.
               </div>
             ) : relResult.same ? (
-              <div className="text-slate-400">Elige dos tablas diferentes.</div>
+              <div className="text-ink-secondary">Elige dos tablas diferentes.</div>
             ) : (
               <>
-                <div className="text-emerald-400 font-medium break-words">
+                <div className="text-jade-400 font-medium break-words">
                   ✓ Relación encontrada ({relResult.edges.length} salto
-                  {relResult.edges.length > 1 ? 's' : ''}): {relResult.path.join(' → ')}
+                  {relResult.edges.length > 1 ? 's' : ''}):{' '}
+                  <span className="font-mono text-ink-primary">{relResult.path.join(' → ')}</span>
                 </div>
                 {relResult.joinSql && (
-                  <pre className="p-2 rounded bg-slate-950 border border-slate-800 font-mono text-[11px] text-slate-200 overflow-x-auto">
+                  <pre className="p-2.5 rounded-md bg-code border border-line-subtle font-mono text-[11px] text-ink-primary overflow-x-auto leading-relaxed">
                     {relResult.joinSql}
                   </pre>
                 )}
@@ -200,12 +212,12 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
                   {relResult.joinSql && (
                     <button
                       onClick={() => handleCopyJoin(relResult.joinSql!)}
-                      className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary inline-flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       {copiedJoin ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check className="w-3.5 h-3.5 text-jade-400" />
                       ) : (
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="w-3.5 h-3.5 text-ink-secondary" />
                       )}
                       {copiedJoin ? 'JOIN copiado' : 'Copiar JOIN'}
                     </button>
@@ -216,10 +228,10 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
                         `Crea una consulta uniendo ${relResult.path[0]} con ${relResult.path[relResult.path.length - 1]}`
                       )
                     }
-                    className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-md bg-copper-500 hover:bg-copper-400 text-canvas font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
                   >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    Consultar en chat
+                    <TerminalSquare className="w-3.5 h-3.5" />
+                    Consultar en consola
                   </button>
                 </div>
               </>
@@ -228,74 +240,93 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
         )}
       </div>
 
-      {/* Search Tables / Columns */}
-      <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 focus-within:border-sky-500 rounded-lg px-2.5 py-1.5">
-        <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+      {/* Filter Bar */}
+      <div className="flex items-center gap-2 bg-code border border-line-strong focus-within:border-copper-500 rounded-md px-3 py-1.5 transition-colors">
+        <Search className="w-3.5 h-3.5 text-ink-muted shrink-0" />
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Filtrar por nombre de tabla o columna..."
-          className="flex-1 bg-transparent text-slate-100 placeholder-slate-500 focus:outline-none min-w-0"
+          placeholder="Filtrar por nombre de tabla o columna (ej. cliente_id)..."
+          className="flex-1 bg-transparent text-ink-primary placeholder-ink-muted focus:outline-none min-w-0"
         />
         {search && (
           <button
             onClick={() => setSearch('')}
-            className="text-slate-400 hover:text-slate-200 px-1 cursor-pointer"
+            className="text-ink-muted hover:text-ink-primary px-1 cursor-pointer"
           >
             ✕
           </button>
         )}
       </div>
 
-      {/* Table Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+      {/* TablePlus-Style Technical Table Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {filteredTables.slice(0, 60).map((t) => {
           const label = displayName(t.fullName, t.name);
           return (
             <div
               key={t.fullName}
-              className="p-2.5 sm:p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-2 flex flex-col"
+              className="rounded-lg bg-panel border border-line-subtle hover:border-line-strong transition-colors overflow-hidden flex flex-col"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono font-semibold text-sky-300 truncate">{label}</span>
-                <span className="text-slate-400 shrink-0 text-[11px]">
-                  {t.rowCount.toLocaleString()} filas
-                  {t.sizeMB > 0 ? ` · ${t.sizeMB} MB` : ''}
-                </span>
+              {/* Card Header */}
+              <div className="px-3 py-2 bg-rail/80 border-b border-line-subtle flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono font-semibold text-ink-primary truncate text-xs">
+                    {label}
+                  </div>
+                  <div className="text-ink-muted font-mono text-[10px] tabular-nums mt-0.5">
+                    {t.columns.length} cols · {t.rowCount.toLocaleString()} filas
+                    {t.sizeMB > 0 ? ` · ${t.sizeMB} MB` : ''}
+                  </div>
+                </div>
+                <button
+                  onClick={() => onAskInChat(`Muéstrame los primeros 20 registros de ${label}`)}
+                  title={`Consultar ${label} en consola`}
+                  className="px-2 py-1 rounded bg-elevated hover:bg-copper-500 border border-line-subtle hover:border-copper-500 text-ink-primary hover:text-canvas font-medium inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors text-[11px]"
+                >
+                  <TerminalSquare className="w-3 h-3" />
+                  Consultar
+                </button>
               </div>
-              {t.description && <p className="text-slate-400">{t.description}</p>}
-              <div className="max-h-40 overflow-y-auto space-y-0.5 pr-1 flex-1">
+
+              {t.description && (
+                <p className="px-3 pt-2 text-[11px] text-ink-secondary">{t.description}</p>
+              )}
+
+              {/* Structured Column Rows */}
+              <div className="max-h-48 overflow-y-auto px-3 py-1.5 divide-y divide-line-subtle/50 flex-1">
                 {t.columns.map((c) => (
                   <div
                     key={c.name}
-                    className="flex items-center justify-between gap-2 py-0.5 border-t border-slate-800/70"
+                    className="flex items-center justify-between gap-2 py-1 text-[11px]"
                   >
-                    <span className="font-mono text-slate-200 truncate">
-                      {c.name}{' '}
-                      {c.isPrimaryKey && <strong className="text-sky-400">PK</strong>}{' '}
-                      {c.isForeignKey && <strong className="text-amber-400">FK</strong>}
-                    </span>
-                    <span className="font-mono text-slate-500 shrink-0 text-[11px]">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-mono text-ink-primary truncate">{c.name}</span>
+                      {c.isPrimaryKey && (
+                        <span className="px-1 py-px rounded bg-copper-500/15 border border-copper-500/40 text-copper-300 font-mono text-[9px] font-semibold shrink-0">
+                          PK
+                        </span>
+                      )}
+                      {c.isForeignKey && (
+                        <span className="px-1 py-px rounded bg-jade-500/15 border border-jade-500/40 text-jade-300 font-mono text-[9px] font-semibold shrink-0">
+                          FK
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono text-ink-muted shrink-0 text-[10px] uppercase">
                       {c.dataType}
                     </span>
                   </div>
                 ))}
               </div>
-              <button
-                onClick={() => onAskInChat(`Muéstrame los primeros 20 registros de ${label}`)}
-                className="w-full py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <MessageSquare className="w-3 h-3 text-sky-400" />
-                Consultar tabla en chat
-              </button>
             </div>
           );
         })}
       </div>
 
       {filteredTables.length > 60 && (
-        <p className="text-slate-500 text-center">
+        <p className="text-ink-muted text-center font-mono text-[11px]">
           Mostrando 60 de {filteredTables.length} tablas. Usa el buscador arriba para filtrar.
         </p>
       )}
