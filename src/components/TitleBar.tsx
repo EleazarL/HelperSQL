@@ -15,6 +15,7 @@ import { BrandMark } from './BrandMark';
 
 interface TitleBarProps {
   settings: AppSettings;
+  appVersion: string;
   activeSession: ChatSession | null;
   schema: DatabaseSchema | null;
   connecting: boolean;
@@ -28,6 +29,7 @@ interface TitleBarProps {
 
 export const TitleBar: React.FC<TitleBarProps> = ({
   settings,
+  appVersion,
   activeSession,
   schema,
   connecting,
@@ -42,6 +44,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const [opacity, setOpacity] = useState(1);
 
   const engineLabel = schema ? (schema.engine === 'sqlite' ? 'SQLite' : 'MSSQL') : null;
+  const isBetaBuild = /beta|preview/i.test(appVersion);
 
   return (
     <header className="app-drag h-10 bg-rail border-b border-line-subtle pl-2.5 pr-0 flex items-center justify-between gap-2 select-none shrink-0">
@@ -52,6 +55,14 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <span className="font-semibold text-xs sm:text-[13px] text-ink-primary tracking-tight whitespace-nowrap">
             HelperSQL
           </span>
+          {isBetaBuild && (
+            <span
+              title={`Versión Beta (${appVersion})`}
+              className="px-1.5 py-px rounded bg-copper-500/15 border border-copper-500/50 text-copper-300 font-mono text-[9px] font-semibold uppercase tracking-wider leading-tight shrink-0"
+            >
+              Beta
+            </span>
+          )}
         </div>
 
         <span className="hidden sm:block h-3.5 w-px bg-line-subtle shrink-0" />

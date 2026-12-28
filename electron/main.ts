@@ -171,10 +171,7 @@ function registerShortcut(accelerator: string): void {
   globalShortcut.unregisterAll();
   const combo = accelerator?.trim() || 'CommandOrControl+Shift+Space';
   try {
-    const ok = globalShortcut.register(combo, () => toggleWindowVisibility());
-    if (!ok && IS_BETA_BUILD) {
-      globalShortcut.register('CommandOrControl+Shift+B', () => toggleWindowVisibility());
-    }
+    globalShortcut.register(combo, () => toggleWindowVisibility());
   } catch {
     // ignore invalid shortcut
   }
@@ -206,13 +203,13 @@ async function runBackgroundUpdateCheck(force = false): Promise<void> {
   lastUpdateCheckAt = now;
 
   try {
-    const res = await checkForGithubUpdate();
+    const settings = store.loadSettings();
+    const res = await checkForGithubUpdate(Boolean(settings.includeBetaUpdates));
+    latestDetectedUpdate = res;
     if (!res.hasUpdate) return;
 
-    latestDetectedUpdate = res;
     mainWindow?.webContents.send('update:available', res);
 
-    const settings = store.loadSettings();
     const shouldAutoInstall =
       Boolean(settings.autoUpdate) &&
       !res.isPortable &&
@@ -246,8 +243,9 @@ async function runBackgroundUpdateCheck(force = false): Promise<void> {
     if (res.latestVersion !== lastNotifiedVersion) {
       lastNotifiedVersion = res.latestVersion;
       if (Notification.isSupported()) {
+        const label = res.isBeta ? 'Beta' : 'actualización';
         const n = new Notification({
-          title: `Nueva actualización de HelperSQL (v${res.latestVersion})`,
+          title: `Nueva ${label} de HelperSQL (v${res.latestVersion})`,
           body: 'Haz clic para ver las notas de Release y actualizar en 1 clic.',
           icon: getIconPath()
         });
@@ -265,10 +263,14 @@ function registerIpcHandlers(): void {
   ipcMain.handle('settings:get', () => store.loadSettings());
 
   ipcMain.handle('settings:save', (_ev, next: AppSettings) => {
+    const prev = store.loadSettings();
     store.saveSettings(next);
     mainWindow?.setAlwaysOnTop(next.alwaysOnTop);
     registerShortcut(next.globalShortcut);
     applyLaunchOnStartup(next.launchOnStartup);
+    if (prev.includeBetaUpdates !== next.includeBetaUpdates) {
+      lastNotifiedVersion = null;
+    }
     if (next.autoUpdate && latestDetectedUpdate?.hasUpdate && !autoUpdatingNow) {
       runBackgroundUpdateCheck(true).catch(() => {});
     }
@@ -431,8 +433,14 @@ function registerIpcHandlers(): void {
 
   // In-app updates from GitHub Releases
   ipcMain.handle('app:version', () => app.getVersion());
-  ipcMain.handle('update:check', () => checkForGithubUpdate());
-  ipcMain.handle('update:releases', () => fetchGithubReleaseNotes());
+  ipcMain.handle('update:check', () => {
+    const settings = store.loadSettings();
+    return checkForGithubUpdate(Boolean(settings.includeBetaUpdates));
+  });
+  ipcMain.handle('update:releases', () => {
+    const settings = store.loadSettings();
+    return fetchGithubReleaseNotes(Boolean(settings.includeBetaUpdates));
+  });
   ipcMain.handle(
     'update:download',
     (_ev, downloadUrl: string, assetName: string, isPortable: boolean) =>
@@ -475,12 +483,6 @@ function registerIpcHandlers(): void {
   });
 }
 
-if (IS_BETA_BUILD) {
-  // Isolate Beta profile & single-instance lock so HelperSQL Stable and
-  // HelperSQL Beta run side-by-side simultaneously with 2 separate icons.
-  app.setPath('userData', path.join(app.getPath('appData'), 'helpersql-beta'));
-}
-
 const singleLock = app.requestSingleInstanceLock();
 if (!singleLock) {
   app.quit();
@@ -495,7 +497,7 @@ if (!singleLock) {
 
   app.whenReady().then(() => {
     if (process.platform === 'win32') {
-      app.setAppUserModelId(IS_BETA_BUILD ? 'com.helpersql.beta' : 'com.helpersql.desktop');
+      app.setAppUserModelId('com.helpersql.desktop');
     }
     store = new StoreService();
     registerIpcHandlers();

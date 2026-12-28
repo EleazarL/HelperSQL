@@ -1,6 +1,7 @@
 import { app, safeStorage } from 'electron';
 import fs from 'fs';
 import path from 'path';
+import { isPrereleaseVersion } from './semver';
 import { AppSettings, AuditEntry, FavoriteQuery, SqlConnectionConfig } from './types';
 
 interface WindowBounds {
@@ -28,6 +29,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   alwaysOnTop: true,
   launchOnStartup: false,
   autoUpdate: false,
+  includeBetaUpdates: false,
   lastSeenReleaseVersion: '',
   chatFontSize: 13,
   maxRows: 300,
@@ -77,17 +79,24 @@ export class StoreService {
   }
 
   loadSettings(): AppSettings {
+    const runningBeta = isPrereleaseVersion(app.getVersion());
     try {
       if (!fs.existsSync(this.settingsPath)) {
-        return structuredClone(DEFAULT_SETTINGS);
+        return {
+          ...structuredClone(DEFAULT_SETTINGS),
+          includeBetaUpdates: runningBeta
+        };
       }
       const raw = JSON.parse(fs.readFileSync(this.settingsPath, 'utf8')) as Partial<AppSettings>;
       const rawFont = Number(raw.chatFontSize);
       const chatFontSize =
         Number.isFinite(rawFont) && rawFont >= 12 && rawFont <= 20 ? Math.round(rawFont) : 13;
+      const includeBetaUpdates =
+        typeof raw.includeBetaUpdates === 'boolean' ? raw.includeBetaUpdates : runningBeta;
       const merged: AppSettings = {
         ...structuredClone(DEFAULT_SETTINGS),
         ...raw,
+        includeBetaUpdates,
         chatFontSize,
         ai: {
           ...DEFAULT_SETTINGS.ai,
@@ -109,7 +118,10 @@ export class StoreService {
       };
       return merged;
     } catch {
-      return structuredClone(DEFAULT_SETTINGS);
+      return {
+        ...structuredClone(DEFAULT_SETTINGS),
+        includeBetaUpdates: runningBeta
+      };
     }
   }
 

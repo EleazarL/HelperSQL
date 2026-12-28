@@ -4,8 +4,10 @@ import {
   Bell,
   CheckCircle2,
   FileText,
+  FlaskConical,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Tag
 } from 'lucide-react';
 import { ReleaseNoteEntry, UpdateCheckResult } from '../types';
@@ -14,7 +16,9 @@ interface UpdatesViewProps {
   appVersion: string;
   updateInfo: UpdateCheckResult | null;
   autoUpdate: boolean;
+  includeBetaUpdates: boolean;
   onToggleAutoUpdate: (enabled: boolean) => Promise<void>;
+  onToggleIncludeBetaUpdates: (enabled: boolean) => Promise<void>;
   onCheckForUpdates: () => Promise<UpdateCheckResult>;
 }
 
@@ -97,10 +101,13 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
   appVersion,
   updateInfo,
   autoUpdate,
+  includeBetaUpdates,
   onToggleAutoUpdate,
+  onToggleIncludeBetaUpdates,
   onCheckForUpdates
 }) => {
   const [checkingUpd, setCheckingUpd] = useState(false);
+  const [togglingBeta, setTogglingBeta] = useState(false);
   const [downloadingUpd, setDownloadingUpd] = useState(false);
   const [downloadPct, setDownloadPct] = useState(0);
   const [updStatusMsg, setUpdStatusMsg] = useState<string | null>(null);
@@ -134,18 +141,40 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
 
   useEffect(() => {
     loadReleaseNotes();
-  }, []);
+  }, [includeBetaUpdates]);
 
   const handleCheckUpdateClick = async () => {
     setCheckingUpd(true);
     setUpdStatusMsg(null);
     try {
       const [res] = await Promise.all([onCheckForUpdates(), loadReleaseNotes()]);
-      if (res.error) setUpdStatusMsg(`No se pudo comprobar: ${res.error}`);
-      else if (res.hasUpdate) setUpdStatusMsg(`¡Nueva versión disponible: v${res.latestVersion}!`);
-      else setUpdStatusMsg(`Tienes la versión más reciente (v${res.currentVersion}).`);
+      if (res.error) {
+        setUpdStatusMsg(`No se pudo comprobar: ${res.error}`);
+      } else if (res.hasUpdate) {
+        setUpdStatusMsg(
+          `¡Nueva versión ${res.isBeta ? 'Beta ' : ''}disponible: v${res.latestVersion}!`
+        );
+      } else if (res.isDowngradeToStable) {
+        setUpdStatusMsg(
+          `Canal Estable seleccionado. Puedes volver a v${res.latestVersion} con un clic.`
+        );
+      } else {
+        setUpdStatusMsg(`Tienes la versión más reciente (v${res.currentVersion}).`);
+      }
     } finally {
       setCheckingUpd(false);
+    }
+  };
+
+  const handleToggleBetaClick = async () => {
+    setTogglingBeta(true);
+    setUpdStatusMsg(null);
+    try {
+      const next = !includeBetaUpdates;
+      await onToggleIncludeBetaUpdates(next);
+      await loadReleaseNotes();
+    } finally {
+      setTogglingBeta(false);
     }
   };
 
@@ -153,7 +182,11 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
     if (!updateInfo?.downloadUrl || !updateInfo.assetName) return;
     setDownloadingUpd(true);
     setDownloadPct(0);
-    setUpdStatusMsg('Descargando actualización desde GitHub...');
+    setUpdStatusMsg(
+      updateInfo.isDowngradeToStable
+        ? `Descargando versión Estable v${updateInfo.latestVersion} desde GitHub...`
+        : 'Descargando actualización desde GitHub...'
+    );
     try {
       const res = await window.helperSql.downloadAndInstallUpdate(
         updateInfo.downloadUrl,
@@ -168,6 +201,9 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
   };
 
   const isRunningBeta = /beta|preview/i.test(appVersion);
+  const canDowngradeToStable = Boolean(
+    updateInfo?.isDowngradeToStable && updateInfo.downloadUrl && updateInfo.assetName
+  );
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-canvas text-xs">
@@ -187,7 +223,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
               )}
             </div>
             <p className="text-[11px] font-mono text-ink-secondary truncate">
-              Revisión automática cada 10 min · instalada v{appVersion}
+              Canal {includeBetaUpdates ? 'Beta + Estable' : 'Estable'} · instalada v{appVersion}
             </p>
           </div>
         </div>
@@ -214,6 +250,8 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
               >
                 {updateInfo?.hasUpdate ? (
                   <ArrowDownCircle className="w-5 h-5" />
+                ) : canDowngradeToStable ? (
+                  <RotateCcw className="w-5 h-5" />
                 ) : (
                   <CheckCircle2 className="w-5 h-5" />
                 )}
@@ -222,14 +260,16 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-semibold text-sm sm:text-base text-ink-primary">
                     {updateInfo?.hasUpdate
-                      ? `Nueva versión v${updateInfo.latestVersion} disponible`
+                      ? `Nueva versión ${updateInfo.isBeta ? 'Beta ' : ''}v${updateInfo.latestVersion} disponible`
+                      : canDowngradeToStable
+                      ? `Canal Estable activo (v${updateInfo?.latestVersion})`
                       : isRunningBeta
-                      ? 'Ejecutando canal HelperSQL-Beta'
+                      ? 'HelperSQL Beta está actualizado'
                       : 'HelperSQL está actualizado'}
                   </h3>
                   {updateInfo?.hasUpdate && (
                     <span className="px-2 py-0.5 rounded bg-jade-500/15 border border-jade-500/45 text-jade-300 font-mono text-[10px] font-semibold uppercase">
-                      Lista para instalar
+                      {updateInfo.isBeta ? 'Beta lista' : 'Lista para instalar'}
                     </span>
                   )}
                 </div>
@@ -239,7 +279,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
                   </span>
                   {updateInfo && !updateInfo.error && (
                     <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-code border border-line-subtle">
-                      Estable en GitHub:{' '}
+                      {updateInfo.isBeta ? 'Última Beta en GitHub:' : 'Estable en GitHub:'}{' '}
                       <strong className="font-mono text-ink-primary">
                         v{updateInfo.latestVersion}
                       </strong>
@@ -253,7 +293,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
               <button
                 onClick={handleCheckUpdateClick}
-                disabled={checkingUpd || downloadingUpd}
+                disabled={checkingUpd || downloadingUpd || togglingBeta}
                 className="px-4 py-2.5 rounded-md bg-copper-500 hover:bg-copper-400 disabled:opacity-50 text-canvas font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-copper-500/20 transition-all cursor-pointer"
               >
                 <RefreshCw className={`w-4 h-4 ${checkingUpd ? 'animate-spin' : ''}`} />
@@ -274,6 +314,23 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
                   {downloadingUpd
                     ? `Descargando... (${downloadPct}%)`
                     : `Actualizar y reiniciar a v${updateInfo.latestVersion}`}
+                </button>
+              )}
+
+              {canDowngradeToStable && updateInfo && (
+                <button
+                  onClick={handleInstallUpdateClick}
+                  disabled={downloadingUpd}
+                  className="px-4 py-2.5 rounded-md bg-elevated hover:bg-hover border border-jade-500/50 text-jade-300 disabled:opacity-50 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+                >
+                  {downloadingUpd ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <RotateCcw className="w-4 h-4" />
+                  )}
+                  {downloadingUpd
+                    ? `Descargando... (${downloadPct}%)`
+                    : `Volver a versión Estable v${updateInfo.latestVersion}`}
                 </button>
               )}
             </div>
@@ -302,7 +359,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
             <div className="min-w-0">
               <div className="font-medium text-ink-primary">Mantener actualizado automáticamente</div>
               <p className="text-[11px] text-ink-secondary leading-relaxed mt-0.5">
-                Si está activo, HelperSQL descargará e instalará nuevas versiones estables
+                Si está activo, HelperSQL descargará e instalará nuevas versiones de tu canal activo
                 silenciosamente en segundo plano y se reiniciará solo. Si está apagado, únicamente
                 te avisará en la campanita.
               </p>
@@ -319,6 +376,44 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
               <span
                 className={`inline-block h-4 w-4 transform rounded-full bg-ink-primary shadow transition-transform ${
                   autoUpdate ? 'translate-x-[22px]' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Opt-in Beta / Preview Channel Switch Row */}
+          <div className="pt-3 border-t border-line-subtle flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <FlaskConical className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+                <span className="font-medium text-ink-primary">
+                  Recibir versiones Beta / Pruebas
+                </span>
+                {includeBetaUpdates && (
+                  <span className="px-1.5 py-px rounded bg-copper-500/15 border border-copper-500/45 text-copper-300 font-mono text-[9px] font-semibold uppercase">
+                    Activo
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-ink-secondary leading-relaxed mt-0.5">
+                Actívalo para probar novedades antes de su lanzamiento oficial (usa el icono y la
+                insignia <strong>BETA</strong>). Al desactivarlo, solo recibirás versiones Estables
+                y al volver o actualizar a una Estable se quitará el logo de Beta.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={includeBetaUpdates}
+              disabled={togglingBeta || downloadingUpd}
+              onClick={handleToggleBetaClick}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+                includeBetaUpdates ? 'bg-copper-500' : 'bg-line-strong'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-ink-primary shadow transition-transform ${
+                  includeBetaUpdates ? 'translate-x-[22px]' : 'translate-x-1'
                 }`}
               />
             </button>
@@ -364,7 +459,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3 items-start">
             {releases.map((rel) => {
               const isInstalled = rel.version === appVersion;
-              const isBetaRel = /beta|preview/i.test(rel.tagName);
+              const isBetaRel = Boolean(rel.prerelease) || /beta|preview/i.test(rel.tagName);
               return (
                 <article
                   key={rel.tagName}

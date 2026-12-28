@@ -433,6 +433,12 @@ export const App: React.FC = () => {
     await persistSettings({ ...settings, autoUpdate: enabled });
   };
 
+  const handleToggleIncludeBetaUpdates = async (enabled: boolean) => {
+    if (!settings) return;
+    await persistSettings({ ...settings, includeBetaUpdates: enabled });
+    await checkForUpdates().catch(() => {});
+  };
+
   const handleToggleAlwaysOnTop = async () => {
     const flag = !settings.alwaysOnTop;
     await window.helperSql.windowSetAlwaysOnTop(flag);
@@ -483,6 +489,7 @@ export const App: React.FC = () => {
     <div className="h-screen w-screen flex flex-col bg-canvas text-ink-primary border border-line-subtle overflow-hidden">
       <TitleBar
         settings={settings}
+        appVersion={appVersion}
         activeSession={activeSession}
         schema={activeSchema}
         connecting={connecting}
@@ -683,7 +690,9 @@ export const App: React.FC = () => {
               appVersion={appVersion}
               updateInfo={updateInfo}
               autoUpdate={Boolean(settings.autoUpdate)}
+              includeBetaUpdates={Boolean(settings.includeBetaUpdates)}
               onToggleAutoUpdate={handleToggleAutoUpdate}
+              onToggleIncludeBetaUpdates={handleToggleIncludeBetaUpdates}
               onCheckForUpdates={checkForUpdates}
             />
           )}
