@@ -29,19 +29,19 @@ Está pensada para gestores de sistemas, soporte y desarrolladores que trabajan 
 
 ---
 
-## 🎨 Nuevo Diseño v1.4: "Graphite & Copper SQL Workbench"
+## 🎨 Diseño v1.4: "Graphite & Copper SQL Workbench"
 
-En la rama `design/visual-refresh-v1.4` (**disponible como Pre-release Beta opcional dentro de la misma app**) renovamos por completo el apartado visual para separarnos de la estética genérica de chatbot de IA y ofrecer una herramienta sobria de ingeniería de datos:
+En **HelperSQL v1.4** renovamos por completo el apartado visual para separarnos de la estética genérica de chatbot de IA y ofrecer una herramienta sobria de ingeniería de datos:
 
 - **Paleta Grafito Carbono + Ámbar Cobre + Esmeralda:** fondos neutros de bajo cansancio visual (`#111215` / `#17191E`), acentos precisos en Cobre (`#E59A3C`) y verde Esmeralda (`#10B981`) reservado exclusivamente para conexiones vivas y el sello `SOLO LECTURA`.
-- **Nuevo icono nativo de Windows + distinción visual Beta/Estable:** nuevo isotipo Graphite & Copper para versiones Estables y variante con insignia **BETA** cuando ejecutas una compilación Beta.
+- **Nuevo icono nativo de Windows + distinción visual Beta/Estable:** nuevo isotipo Graphite & Copper para versiones Estables y variante con insignia **BETA** cuando ejecutas una compilación de pruebas.
 - **Tipografía offline de ingeniería:** `IBM Plex Sans` para la interfaz y `JetBrains Mono` (con cifras tabulares y sin ligaduras ambiguas) empaquetadas directo dentro del ejecutable.
 - **Consola SQL Workbench (sin burbujas):** entradas estructuradas (`CONSULTA` / `ANÁLISIS SQL`), editor SQL con margen de numeración de líneas y **Data Grid tabular** con columna `#`, filas cebra y chips `NULL`.
 - **Shell nativo Windows 11:** controles de ventana proporcionados, riel lateral IDE con indicador vertical Ámbar Cobre y pestañas continuas tipo Workbench.
 
 ---
 
-## 📸 Capturas del Nuevo Diseño
+## 📸 Capturas de HelperSQL v1.4
 
 <table>
   <tr>
@@ -94,17 +94,15 @@ En la rama `design/visual-refresh-v1.4` (**disponible como Pre-release Beta opci
 
 | Canal | Rama Git | Identidad visual | Cómo obtenerlo |
 | :--- | :--- | :--- | :--- |
-| **Estable (por defecto)** | `main` | Nuevo icono limpio **Graphite & Copper** (sin etiqueta Beta) | [Descargar Última Estable](https://github.com/EleazarL/HelperSQL/releases/latest) |
-| **Beta / Pruebas (opcional)** | `design/visual-refresh-v1.4` | Icono con insignia **BETA** en Windows + badge `BETA` en barra superior | Activa **"Recibir versiones Beta / Pruebas"** en `🔔 Actualizaciones` o usa el comando rápido abajo |
+| **Estable (por defecto)** | `main` | Nuevo icono limpio **Graphite & Copper** (sin etiqueta Beta) | [Descargar Última Estable (`v1.4`)](https://github.com/EleazarL/HelperSQL/releases/latest) |
+| **Beta / Pruebas (opcional)** | Ramas de desarrollo | Icono con insignia **BETA** en Windows + badge `BETA` en barra superior | Activa **"Recibir versiones Beta / Pruebas"** en `🔔 Actualizaciones` |
 
 > Al desactivar **"Recibir versiones Beta / Pruebas"** dentro de la app, HelperSQL vuelve a seguir solo versiones **Estables** y te ofrece el botón **Volver a versión Estable** (eliminando automáticamente el logo de Beta al instalar una versión Estable).
 
-### ⚡ Instalar o actualizar a la última Beta en 1 solo comando (PowerShell)
-
-Pega esta línea en **PowerShell** para descargar el instalador de la última **Beta (`Pre-release`)** y actualizar tu instalación de HelperSQL conservando todos tus datos:
+### ⚡ Instalar la última versión Estable en 1 solo comando (PowerShell)
 
 ```powershell
-$r = (irm "https://api.github.com/repos/EleazarL/HelperSQL/releases?per_page=10" | Where-Object { $_.prerelease } | Select-Object -First 1); $a = $r.assets | Where-Object { $_.name -match 'Setup.*\.exe$' } | Select-Object -First 1; iwr $a.browser_download_url -OutFile "$env:USERPROFILE\Downloads\$($a.name)"; Start-Process "$env:USERPROFILE\Downloads\$($a.name)"
+$r = irm "https://api.github.com/repos/EleazarL/HelperSQL/releases/latest"; $a = $r.assets | Where-Object { $_.name -match 'Setup.*\.exe$' } | Select-Object -First 1; iwr $a.browser_download_url -OutFile "$env:USERPROFILE\Downloads\$($a.name)"; Start-Process "$env:USERPROFILE\Downloads\$($a.name)"
 ```
 
 *(También puedes descargar manualmente el instalador o la versión **Portable** desde [GitHub Releases](https://github.com/EleazarL/HelperSQL/releases).)*
@@ -165,11 +163,11 @@ GRANT VIEW DEFINITION TO [helpersql_reader];
 
 ## 🌿 Flujo de Ramas y Contribución
 
-Este repositorio sigue un modelo de **rama integradora + sub-ramas atómicas por fase** con validación automática en GitHub Actions:
+Este repositorio sigue un modelo de **ramas integradoras + sub-ramas atómicas por fase** con validación automática en GitHub Actions:
 
 - `main`: versión **Estable** (cada merge publica el Release oficial `Latest` con el icono limpio Graphite & Copper).
-- `design/visual-refresh-v1.4`: rama integradora del rediseño visual (**publica Pre-releases Beta versionados `v1.4.0-beta.N`** con icono **BETA**, sin afectar `main`).
-- Sub-ramas `design/vr-*` / `feat/*` / `fix/*`: Pull Requests pequeños con `typecheck`, `vitest` y `build` en verde antes de integrarse.
+- Ramas integradoras (`design/*` / `feat/*`): publican Pre-releases Beta versionados (`vX.Y.0-beta.N`) con icono **BETA**, sin afectar `main`.
+- Pull Requests pequeños con `typecheck`, `vitest` y `build` en verde antes de integrarse.
 
 ¡Las contribuciones de la comunidad son bienvenidas! Abre un Issue o un Pull Request usando la plantilla del repositorio.
 

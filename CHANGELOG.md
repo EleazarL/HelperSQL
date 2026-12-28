@@ -4,7 +4,7 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
-## v1.4.0-beta — Rediseño Visual "Graphite & Copper SQL Workbench" + Canal Beta Integrado
+## v1.4 — Rediseño Visual "Graphite & Copper SQL Workbench" + Canal Beta Integrado
 
 ### Refactorización Visual + Canal de Actualizaciones Unificado
 - **App unificada con interruptor de Canal Beta (`🔔 Actualizaciones y Notas Release`):** una sola aplicación en Windows (`com.helpersql.desktop`) que conserva todas tus conexiones, credenciales DPAPI y sesiones. Activa **"Recibir versiones Beta / Pruebas"** cuando quieras probar novedades o desactívalo para volver en 1 clic a la versión Estable.
