@@ -16,6 +16,8 @@
     "start": "npm run build && electron ."
   },
   "dependencies": {
+    "@fontsource/ibm-plex-sans": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
     "mssql": "^11.0.1",
     "node-sql-parser": "^5.3.13",
     "sql.js": "^1.17.0"
