@@ -71,7 +71,7 @@ function createWindow(): void {
     minHeight: 360,
     frame: false,
     alwaysOnTop: settings.alwaysOnTop,
-    backgroundColor: '#020617',
+    backgroundColor: '#111215',
     icon: getIconPath(),
     show: false,
     webPreferences: {
