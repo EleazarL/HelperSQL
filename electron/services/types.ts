@@ -132,6 +132,7 @@ export interface ChatSession {
   title: string;
   connectionId: string;
   schemaFilter?: string;
+  isOpen?: boolean;
   messages: StoredChatMessage[];
   aiHistory: ChatTurn[];
   createdAt: string;
@@ -188,6 +189,7 @@ export interface AppSettings {
   maxRows: number;
   queryTimeoutSec: number;
   learnedKeywords: string[];
+  favoriteRecipes: string[];
   favorites: FavoriteQuery[];
   auditLog: AuditEntry[];
 }

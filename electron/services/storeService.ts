@@ -23,12 +23,13 @@ const DEFAULT_SETTINGS: AppSettings = {
     azureDeployment: '',
     azureApiVersion: '2024-06-01'
   },
-  skillLevel: 'principiante',
+  skillLevel: 'intermedio',
   globalShortcut: 'CommandOrControl+Shift+Space',
   alwaysOnTop: true,
   maxRows: 300,
   queryTimeoutSec: 30,
   learnedKeywords: [],
+  favoriteRecipes: [],
   favorites: [],
   auditLog: []
 };
@@ -90,7 +91,13 @@ export class StoreService {
           engine: c.engine || 'sqlserver',
           password: decryptSecret(c.password)
         })),
-        chats: Array.isArray(raw.chats) ? raw.chats : []
+        chats: Array.isArray(raw.chats)
+          ? raw.chats.map((chat) => ({
+              ...chat,
+              isOpen: chat.isOpen !== false
+            }))
+          : [],
+        favoriteRecipes: Array.isArray(raw.favoriteRecipes) ? raw.favoriteRecipes : []
       };
       return merged;
     } catch {
@@ -110,11 +117,13 @@ export class StoreService {
         engine: c.engine || 'sqlserver',
         password: encryptSecret(c.password || '')
       })),
-      chats: (settings.chats || []).slice(0, 25).map((chat) => ({
+      chats: (settings.chats || []).slice(0, 40).map((chat) => ({
         ...chat,
+        isOpen: chat.isOpen !== false,
         messages: (chat.messages || []).slice(-60),
         aiHistory: (chat.aiHistory || []).slice(-16)
       })),
+      favoriteRecipes: Array.isArray(settings.favoriteRecipes) ? settings.favoriteRecipes : [],
       auditLog: (settings.auditLog || []).slice(0, 200)
     };
     fs.writeFileSync(this.settingsPath, JSON.stringify(toDisk, null, 2), 'utf8');
@@ -143,6 +152,20 @@ export class StoreService {
         id: `fav-${Date.now()}`,
         savedAt: new Date().toISOString()
       });
+    }
+    this.saveSettings(settings);
+    return settings;
+  }
+
+  toggleFavoriteRecipe(recipeKey: string): AppSettings {
+    const settings = this.loadSettings();
+    const key = recipeKey.trim().toUpperCase();
+    if (!key) return settings;
+    const idx = settings.favoriteRecipes.indexOf(key);
+    if (idx >= 0) {
+      settings.favoriteRecipes.splice(idx, 1);
+    } else {
+      settings.favoriteRecipes.unshift(key);
     }
     this.saveSettings(settings);
     return settings;

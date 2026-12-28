@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowDownCircle,
+  Check,
   CheckCircle2,
   Database,
   Eye,
@@ -10,10 +11,10 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Settings,
   ShieldCheck,
   Sparkles,
-  Trash2,
-  X
+  Trash2
 } from 'lucide-react';
 import {
   AiProvider,
@@ -23,15 +24,15 @@ import {
   UpdateCheckResult
 } from '../types';
 
-interface SettingsModalProps {
-  open: boolean;
-  initialTab?: 'sql' | 'ai' | 'window';
+export type SettingsTab = 'sql' | 'ai' | 'updates';
+
+interface SettingsViewProps {
+  initialTab?: SettingsTab;
   settings: AppSettings;
   appVersion: string;
   updateInfo: UpdateCheckResult | null;
-  onClose: () => void;
   onSaveSettings: (next: AppSettings) => Promise<void>;
-  onConnectAndOpenChat: (connId: string) => Promise<void>;
+  onConnectAndOpenSession: (connId: string) => Promise<void>;
   onAddSqliteFiles: (files: Array<{ name: string; filePath: string }>) => Promise<void>;
   onCheckForUpdates: () => Promise<UpdateCheckResult>;
 }
@@ -55,19 +56,17 @@ function emptyConnection(engine: DbEngine = 'sqlserver'): SqlConnectionConfig {
   };
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({
-  open,
+export const SettingsView: React.FC<SettingsViewProps> = ({
   initialTab = 'sql',
   settings,
   appVersion,
   updateInfo,
-  onClose,
   onSaveSettings,
-  onConnectAndOpenChat,
+  onConnectAndOpenSession,
   onAddSqliteFiles,
   onCheckForUpdates
 }) => {
-  const [tab, setTab] = useState<'sql' | 'ai' | 'window'>(initialTab);
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [editingConn, setEditingConn] = useState<SqlConnectionConfig>(
     settings.connections[0] || emptyConnection('sqlserver')
@@ -79,6 +78,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [testingAi, setTestingAi] = useState(false);
   const [aiTestMsg, setAiTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savedBanner, setSavedBanner] = useState(false);
 
   // Updater state
   const [checkingUpd, setCheckingUpd] = useState(false);
@@ -87,22 +87,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [updStatusMsg, setUpdStatusMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) {
-      setTab(initialTab);
-      setDraft(settings);
-      setEditingConn(settings.connections[0] || emptyConnection('sqlserver'));
-      setSqlTestMsg(null);
-      setAiTestMsg(null);
-      setUpdStatusMsg(null);
-    }
-  }, [open, initialTab]);
+    setTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    setDraft(settings);
+  }, [settings]);
 
   useEffect(() => {
     const unsub = window.helperSql.onUpdateProgress((pct) => setDownloadPct(pct));
     return unsub;
   }, []);
-
-  if (!open) return null;
 
   const upsertConnection = (conn: SqlConnectionConfig): AppSettings => {
     const exists = draft.connections.some((c) => c.id === conn.id);
@@ -156,8 +151,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const updated = upsertConnection(normalized);
       setDraft(updated);
       await onSaveSettings(updated);
-      await onConnectAndOpenChat(normalized.id);
-      setSqlTestMsg({ ok: true, text: 'Guardado y conectado en un chat.' });
+      await onConnectAndOpenSession(normalized.id);
+      setSqlTestMsg({ ok: true, text: 'Conexión guardada y sesión abierta.' });
     } catch (err) {
       setSqlTestMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -188,7 +183,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setSaving(true);
     try {
       await onAddSqliteFiles(res.files);
-      onClose();
     } catch (err) {
       setSqlTestMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -264,7 +258,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         next = upsertConnection(editingConn);
       }
       await onSaveSettings(next);
-      onClose();
+      setSavedBanner(true);
+      setTimeout(() => setSavedBanner(false), 1800);
     } finally {
       setSaving(false);
     }
@@ -277,57 +272,75 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
-      <div className="w-full max-w-xl max-h-[92vh] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl flex flex-col overflow-hidden text-xs">
-        <div className="px-3.5 py-2.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
-          <span className="font-semibold text-sm text-slate-100">Ajustes de HelperSQL</span>
-          <button
-            onClick={onClose}
-            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-100 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-slate-950 text-xs">
+      {/* Header */}
+      <div className="px-3 py-2.5 bg-slate-900/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Settings className="w-4 h-4 text-sky-400 shrink-0" />
+          <div className="min-w-0">
+            <h2 className="font-semibold text-sm text-slate-100 truncate">Configuración</h2>
+            <p className="text-[11px] text-slate-400 truncate">
+              Conexiones, IA en la nube y actualizaciones (v{appVersion})
+            </p>
+          </div>
         </div>
+        <button
+          onClick={handleSaveAll}
+          disabled={saving}
+          className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+        >
+          {saving ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : savedBanner ? (
+            <Check className="w-3.5 h-3.5 text-emerald-300" />
+          ) : null}
+          {savedBanner ? 'Guardado' : 'Guardar cambios'}
+        </button>
+      </div>
 
-        {/* Tabs */}
-        <div className="px-3 pt-1.5 bg-slate-950/60 border-b border-slate-800 flex gap-1 overflow-x-auto whitespace-nowrap shrink-0">
-          <button
-            onClick={() => setTab('sql')}
-            className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-              tab === 'sql'
-                ? 'border-sky-400 text-sky-300'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Database className="w-3.5 h-3.5" />
-            Bases de datos
-          </button>
-          <button
-            onClick={() => setTab('ai')}
-            className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-              tab === 'ai'
-                ? 'border-sky-400 text-sky-300'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            IA en la nube
-          </button>
-          <button
-            onClick={() => setTab('window')}
-            className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-              tab === 'window'
-                ? 'border-sky-400 text-sky-300'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Ventana y Actualización
-          </button>
-        </div>
+      {/* Sub-Tabs */}
+      <div className="px-3 pt-1 bg-slate-900/40 border-b border-slate-800 flex gap-1 overflow-x-auto whitespace-nowrap shrink-0">
+        <button
+          onClick={() => setTab('sql')}
+          className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            tab === 'sql'
+              ? 'border-sky-400 text-sky-300'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Database className="w-3.5 h-3.5" />
+          Bases de datos
+        </button>
+        <button
+          onClick={() => setTab('ai')}
+          className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            tab === 'ai'
+              ? 'border-sky-400 text-sky-300'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          IA en la nube
+        </button>
+        <button
+          onClick={() => setTab('updates')}
+          className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            tab === 'updates'
+              ? 'border-sky-400 text-sky-300'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          General y Actualizaciones
+          {updateInfo?.hasUpdate && (
+            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+          )}
+        </button>
+      </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4">
+        <div className="max-w-2xl space-y-4">
           {tab === 'sql' && (
             <div className="space-y-3.5">
               {/* Saved Connections Pills */}
@@ -338,7 +351,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${
                       editingConn.id === c.id
                         ? 'bg-sky-500/20 border-sky-500 text-sky-200'
-                        : 'bg-slate-950 border-slate-800 text-slate-300'
+                        : 'bg-slate-900 border-slate-800 text-slate-300'
                     }`}
                   >
                     <button
@@ -353,7 +366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       onClick={() => handleDeleteConn(c.id)}
                       className="text-slate-500 hover:text-rose-400 cursor-pointer"
-                      title="Eliminar"
+                      title="Eliminar conexión"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -386,14 +399,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               {editingConn.engine === 'sqlite' ? (
-                <div className="space-y-3 p-3 rounded-lg bg-slate-950 border border-slate-800">
-                  <div className="font-semibold text-emerald-400">Conexión SQLite (solo lectura en memoria)</div>
+                <div className="space-y-3 p-3 rounded-lg bg-slate-900 border border-slate-800">
+                  <div className="font-semibold text-emerald-400">
+                    Conexión SQLite (solo lectura en memoria)
+                  </div>
                   <label className="block space-y-1">
                     <span className="text-slate-400">Nombre amigable</span>
                     <input
                       value={editingConn.name}
                       onChange={(e) => setEditingConn({ ...editingConn, name: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
                     />
                   </label>
                   <label className="block space-y-1">
@@ -408,7 +423,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             database: e.target.value.split(/[\\/]/).pop() || ''
                           })
                         }
-                        className="flex-1 px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-slate-100 font-mono"
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100 font-mono"
                       />
                       <button
                         type="button"
@@ -421,7 +436,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </label>
                 </div>
               ) : (
-                <>
+                <div className="space-y-3 p-3 rounded-lg bg-slate-900 border border-slate-800">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <label className="space-y-1">
                       <span className="text-slate-400">Nombre amigable</span>
@@ -455,7 +470,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <input
                         type="number"
                         value={editingConn.port}
-                        onChange={(e) => setEditingConn({ ...editingConn, port: Number(e.target.value) || 1433 })}
+                        onChange={(e) =>
+                          setEditingConn({ ...editingConn, port: Number(e.target.value) || 1433 })
+                        }
                         className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
                       />
                     </label>
@@ -534,7 +551,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       Confiar en certificado interno
                     </label>
                   </div>
-                </>
+                </div>
               )}
 
               {sqlTestMsg && (
@@ -564,14 +581,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Guardar y abrir chat
+                  Guardar y abrir sesión
                 </button>
               </div>
             </div>
           )}
 
           {tab === 'ai' && (
-            <div className="space-y-3">
+            <div className="space-y-3 p-3 rounded-lg bg-slate-900 border border-slate-800">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="space-y-1">
                   <span className="text-slate-400">Proveedor de IA en la nube</span>
@@ -687,31 +704,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
-          {tab === 'window' && (
+          {tab === 'updates' && (
             <div className="space-y-4">
               {/* Auto-Updater Card */}
-              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-slate-100">Actualizaciones desde GitHub (main)</div>
-                    <div className="text-slate-400">
-                      Versión instalada: <strong className="font-mono text-sky-400">v{appVersion}</strong>
+              <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-100 text-sm">
+                      Actualizaciones de HelperSQL
+                    </div>
+                    <div className="text-slate-400 mt-0.5">
+                      Instalada: <strong className="font-mono text-sky-400">v{appVersion}</strong>
                       {updateInfo && !updateInfo.error && (
-                        <> · Última en GitHub: <strong className="font-mono">v{updateInfo.latestVersion}</strong></>
+                        <>
+                          {' · '}Disponible en GitHub:{' '}
+                          <strong className="font-mono text-slate-200">
+                            v{updateInfo.latestVersion}
+                          </strong>
+                        </>
                       )}
                     </div>
                   </div>
                   <button
                     onClick={handleCheckUpdateClick}
                     disabled={checkingUpd || downloadingUpd}
-                    className="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    className="px-3 py-1.5 rounded-md bg-sky-600/20 border border-sky-500/40 hover:bg-sky-600/30 text-sky-200 font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${checkingUpd ? 'animate-spin' : ''}`} />
-                    Buscar
+                    Verificar actualizaciones
                   </button>
                 </div>
 
-                {updStatusMsg && <div className="text-sky-300">{updStatusMsg}</div>}
+                {updStatusMsg && (
+                  <div className="p-2 rounded-lg bg-slate-950 border border-slate-800 text-sky-300">
+                    {updStatusMsg}
+                  </div>
+                )}
 
                 {downloadingUpd && (
                   <div className="space-y-1">
@@ -726,30 +754,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
 
                 {updateInfo?.hasUpdate && updateInfo.downloadUrl && (
-                  <button
-                    onClick={handleInstallUpdateClick}
-                    disabled={downloadingUpd}
-                    className="w-full py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    {downloadingUpd ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <ArrowDownCircle className="w-4 h-4" />
+                  <div className="space-y-2 pt-1">
+                    {updateInfo.releaseNotes && (
+                      <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 max-h-28 overflow-y-auto whitespace-pre-wrap text-[11px]">
+                        {updateInfo.releaseNotes}
+                      </div>
                     )}
-                    Descargar e instalar v{updateInfo.latestVersion}
-                  </button>
+                    <button
+                      onClick={handleInstallUpdateClick}
+                      disabled={downloadingUpd}
+                      className="w-full py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {downloadingUpd ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <ArrowDownCircle className="w-4 h-4" />
+                      )}
+                      Descargar e instalar v{updateInfo.latestVersion}
+                    </button>
+                  </div>
                 )}
               </div>
 
+              {/* Read-only Security Banner */}
               <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
                 <div>
-                  <strong>Solo lectura estricta siempre activa</strong> — bloquea escritura y DDL tanto en SQL Server
-                  como en SQLite.
+                  <strong>Solo lectura estricta siempre activa</strong> — bloquea escritura y DDL tanto en
+                  SQL Server como en SQLite.
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Preferences */}
+              <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="space-y-1">
                   <span className="text-slate-400">Atajo global de Windows</span>
                   <input
@@ -765,7 +802,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     min={10}
                     max={2000}
                     value={draft.maxRows}
-                    onChange={(e) => setDraft({ ...draft, maxRows: Number(e.target.value) || 300 })}
+                    onChange={(e) =>
+                      setDraft({ ...draft, maxRows: Number(e.target.value) || 300 })
+                    }
                     className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
                   />
                 </label>
@@ -776,11 +815,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     min={5}
                     max={120}
                     value={draft.queryTimeoutSec}
-                    onChange={(e) => setDraft({ ...draft, queryTimeoutSec: Number(e.target.value) || 30 })}
+                    onChange={(e) =>
+                      setDraft({ ...draft, queryTimeoutSec: Number(e.target.value) || 30 })
+                    }
                     className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
                   />
                 </label>
-                <label className="flex items-center gap-2 text-slate-200 pt-4 cursor-pointer">
+                <label className="flex items-center gap-2 text-slate-200 pt-2 sm:pt-4 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={draft.alwaysOnTop}
@@ -792,23 +833,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="px-3.5 py-2.5 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2">
-          <button
-            onClick={onClose}
-            className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-          >
-            Cerrar
-          </button>
-          <button
-            onClick={handleSaveAll}
-            disabled={saving}
-            className="px-4 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-medium cursor-pointer"
-          >
-            Guardar ajustes
-          </button>
         </div>
       </div>
     </div>

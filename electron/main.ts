@@ -6,7 +6,6 @@ import {
   ipcMain,
   Menu,
   nativeImage,
-  screen,
   Tray
 } from 'electron';
 import fs from 'fs';
@@ -46,49 +45,6 @@ function getIconPath(): string {
     if (fs.existsSync(p)) return p;
   }
   return candidates[0];
-}
-
-function snapWindow(preset: 'bottom-right' | 'top-right' | 'dock-right' | 'center'): void {
-  if (!mainWindow) return;
-  if (mainWindow.isMaximized()) mainWindow.unmaximize();
-  const display = screen.getDisplayMatching(mainWindow.getBounds());
-  const wa = display.workArea;
-  const margin = 12;
-
-  if (preset === 'bottom-right') {
-    const w = Math.min(360, wa.width - margin * 2);
-    const h = Math.min(500, wa.height - margin * 2);
-    mainWindow.setBounds({
-      x: wa.x + wa.width - w - margin,
-      y: wa.y + wa.height - h - margin,
-      width: w,
-      height: h
-    });
-  } else if (preset === 'top-right') {
-    const w = Math.min(380, wa.width - margin * 2);
-    const h = Math.min(520, wa.height - margin * 2);
-    mainWindow.setBounds({
-      x: wa.x + wa.width - w - margin,
-      y: wa.y + margin,
-      width: w,
-      height: h
-    });
-  } else if (preset === 'dock-right') {
-    const w = Math.min(390, Math.floor(wa.width * 0.4));
-    mainWindow.setBounds({
-      x: wa.x + wa.width - w,
-      y: wa.y,
-      width: w,
-      height: wa.height
-    });
-  } else {
-    const w = Math.min(820, wa.width - 40);
-    const h = Math.min(640, wa.height - 40);
-    mainWindow.setSize(w, h);
-    mainWindow.center();
-  }
-  mainWindow.show();
-  mainWindow.focus();
 }
 
 function createWindow(): void {
@@ -174,11 +130,6 @@ function createTray(): void {
         }
       },
       { type: 'separator' },
-      { label: 'Mini — Esquina inferior derecha', click: () => snapWindow('bottom-right') },
-      { label: 'Mini — Esquina superior derecha', click: () => snapWindow('top-right') },
-      { label: 'Panel lateral derecho', click: () => snapWindow('dock-right') },
-      { label: 'Centrar ventana (Normal)', click: () => snapWindow('center') },
-      { type: 'separator' },
       {
         label: 'Salir de HelperSQL',
         click: () => {
@@ -216,6 +167,9 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('settings:toggleFavorite', (_ev, fav) => store.toggleFavorite(fav));
+  ipcMain.handle('settings:toggleFavoriteRecipe', (_ev, recipeKey: string) =>
+    store.toggleFavoriteRecipe(recipeKey)
+  );
   ipcMain.handle('settings:learnKeyword', (_ev, kw: string) => store.markKeywordLearned(kw));
 
   // SQLite File & Folder Pickers
@@ -409,9 +363,6 @@ function registerIpcHandlers(): void {
   ipcMain.handle('win:setOpacity', (_ev, opacity: number) => {
     mainWindow?.setOpacity(Math.max(0.55, Math.min(1, opacity)));
   });
-  ipcMain.handle('win:snap', (_ev, preset: 'bottom-right' | 'top-right' | 'dock-right' | 'center') =>
-    snapWindow(preset)
-  );
 }
 
 const singleLock = app.requestSingleInstanceLock();

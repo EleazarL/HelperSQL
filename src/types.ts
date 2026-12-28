@@ -111,9 +111,8 @@ export interface ChatTurn {
   content: string;
 }
 
-export type AppView = 'chat' | 'schema' | 'diagram' | 'dba' | 'learn' | 'favs';
+export type AppView = 'chat' | 'schema' | 'diagram' | 'learn' | 'dba' | 'settings';
 export type DbaPlugin = 'salud' | 'indices' | 'jobs' | 'backups' | 'espacio';
-export type WindowSnapPreset = 'bottom-right' | 'top-right' | 'dock-right' | 'center';
 
 export interface ChatMessage {
   id: string;
@@ -134,6 +133,7 @@ export interface ChatSession {
   title: string;
   connectionId: string;
   schemaFilter?: string;
+  isOpen?: boolean;
   messages: ChatMessage[];
   aiHistory: ChatTurn[];
   createdAt: string;
@@ -190,6 +190,7 @@ export interface AppSettings {
   maxRows: number;
   queryTimeoutSec: number;
   learnedKeywords: string[];
+  favoriteRecipes: string[];
   favorites: FavoriteQuery[];
   auditLog: AuditEntry[];
 }
@@ -198,6 +199,7 @@ export interface HelperSqlBridge {
   getSettings: () => Promise<AppSettings>;
   saveSettings: (settings: AppSettings) => Promise<AppSettings>;
   toggleFavorite: (fav: { title: string; sql: string; database: string }) => Promise<AppSettings>;
+  toggleFavoriteRecipe: (recipeKey: string) => Promise<AppSettings>;
   markKeywordLearned: (keyword: string) => Promise<AppSettings>;
 
   // Connections & Multi-DB (SQL Server + SQLite)
@@ -250,7 +252,6 @@ export interface HelperSqlBridge {
   windowToggleMaximize: () => Promise<void>;
   windowSetAlwaysOnTop: (flag: boolean) => Promise<void>;
   windowSetOpacity: (opacity: number) => Promise<void>;
-  windowSnap: (preset: WindowSnapPreset) => Promise<void>;
 }
 
 declare global {

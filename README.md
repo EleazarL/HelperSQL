@@ -14,18 +14,17 @@ Está pensada para gestores de sistemas, soporte y desarrolladores que trabajan 
 
 ## Características principales
 
-- **Ventana flotante adaptable y compacta (desde `320×360`):** arrastrable, redimensionable, botones rápidos para acomodar en **esquina inferior derecha (Mini)**, **esquina superior derecha** o **panel lateral derecho**, opacidad ajustable, ícono en la bandeja del sistema y atajo global **`Ctrl + Shift + Espacio`**.
-- **Múltiples chats independientes (1 chat por BD o por esquema):** mantén conversaciones separadas al mismo tiempo (ej. Chat 1 en SQL Server `VentasDB [dbo]`, Chat 2 en `ERP [rrhh]` y Chat 3 en un archivo `SQLite`).
+- **Ventana flotante nativa y responsive (desde `320×360`):** arrastrable, redimensionable con el acomodo nativo de Windows, siempre encima de SSMS, opacidad ajustable, ícono en la bandeja del sistema y atajo global **`Ctrl + Shift + Espacio`**.
+- **Sesiones constantes por BD o esquema:** abre múltiples bases de datos al mismo tiempo (ej. `northwind.db`, `VentasDB [dbo]`, `ERP [rrhh]`). Las sesiones permanecen guardadas en la app al cerrar pestañas o reiniciar Windows y solo se borran cuando tú las eliminas explícitamente.
+- **Esquema real y Diagrama ER separados por sesión:** cada sesión conserva su propio filtro de tablas, buscador de relaciones FK y **Diagrama ER ultra-responsive** con auto-ajuste, arrastrar/zoom y vista compacta para ventanas estrechas.
+- **Chat en lenguaje natural (sin comandos `/`):** escribe directamente lo que necesitas en español sobre la sesión activa y ejecuta la consulta generada en modo solo lectura con exportación a CSV y botones `?` por palabra clave.
 - **Conexión real a SQL Server (`mssql`) y SQLite (`sql.js`):**
   - **SQL Server:** autenticación SQL y Windows/Dominio (NTLM), instancias nombradas (`SERVIDOR\INSTANCIA`), TLS y certificados internos.
-  - **SQLite:** abre archivos `.db` / `.sqlite` / `.sqlite3` o **escanea una carpeta completa** para crear chats por archivo en solo lectura (en memoria, sin modificar tus archivos).
-- **Seguridad — Solo lectura estricta siempre:**
-  - Validador multi-dialecto (T-SQL + SQLite) de doble capa que bloquea cualquier `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `DROP`, `TRUNCATE`, `ALTER`, `CREATE`, `EXEC`, `PRAGMA`, `VACUUM` o `SELECT INTO`.
-  - Límite máximo de filas y timeout configurables + log de auditoría local.
-- **IA en la nube (sin enviar datos de tus tablas):** compatible con **OpenAI**, **Azure OpenAI** y **Google Gemini**. Solo envía los metadatos relevantes del esquema.
-- **Recetario SQL / T-SQL integrado:** buscador instantáneo, categorías por tipo (*Consultas, Filtros, Uniones, Agregación, Ventana, Fechas y Texto, Lógica y CTEs*), recetas **más populares** listas para copiar y botones **`?`** por palabra clave.
-- **Actualización directa desde la aplicación:** cada push a `main` genera automáticamente un nuevo Release en GitHub que HelperSQL detecta, descarga con barra de progreso e instala desde **Ajustes → Ventana y Actualización**.
-- **Plugins integrados (`/`):** `/esquema`, `/relaciones`, `/diagrama` (SVG exportable), `/buscar`, `/sp`, `/salud`, `/indices`, `/jobs`, `/backups`, `/espacio`, dictado por voz, exportación CSV y favoritos.
+  - **SQLite:** abre archivos `.db` / `.sqlite` / `.sqlite3` o **escanea una carpeta completa** para crear sesiones por archivo en solo lectura (en memoria, sin modificar tus archivos).
+- **Seguridad — Solo lectura estricta siempre:** validador multi-dialecto (T-SQL + SQLite) de doble capa que bloquea cualquier `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `DROP`, `TRUNCATE`, `ALTER`, `CREATE`, `EXEC`, `PRAGMA`, `VACUUM` o `SELECT INTO`.
+- **Recetario SQL / T-SQL libre + ⭐ Mis favoritos:** buscador instantáneo clasificado por tipo (*Consultas, Filtros, Uniones, Agregación, Ventana, Fechas y Texto, Lógica y CTEs*), recetas populares listas para copiar y favoritos propios sin necesidad de conectar una BD.
+- **Plugins DBA:** marcados como *Próximamente* para futuras versiones.
+- **Actualización directa desde la aplicación:** al subir cambios a `main`, GitHub Actions publica un nuevo Release que HelperSQL detecta automáticamente y puedes comprobar/instalar desde **Configuración → General y Actualizaciones**.
 - **Credenciales cifradas:** contraseñas SQL y API Key cifradas localmente con **Windows DPAPI** (`safeStorage`).
 
 ---
@@ -34,17 +33,10 @@ Está pensada para gestores de sistemas, soporte y desarrolladores que trabajan 
 
 ### Opción 1: Descargar el `.exe` listo (recomendado)
 
-Descarga desde la pestaña **[Releases](https://github.com/EleazarL/HelperSQL/releases/latest)**:
+Descarga la última versión desde **[Releases](https://github.com/EleazarL/HelperSQL/releases/latest)**:
 
-- **`HelperSQL-Setup-1.0.0.exe`** — Instalador clásico de Windows (*Siguiente → Siguiente → Instalar*, con acceso directo en Escritorio y Menú Inicio).
-- **`HelperSQL-Portable-1.0.0.exe`** — Versión portable (doble clic y listo, sin instalar).
-
-O descárgalo y ábrelo directo desde **PowerShell**:
-
-```powershell
-curl.exe -L -o HelperSQL-Setup-1.0.0.exe https://github.com/EleazarL/HelperSQL/releases/download/v1.0.0/HelperSQL-Setup-1.0.0.exe
-.\HelperSQL-Setup-1.0.0.exe
-```
+- **`HelperSQL-Setup-*.exe`** — Instalador clásico de Windows (*Siguiente → Siguiente → Instalar*, con acceso directo en Escritorio y Menú Inicio).
+- **`HelperSQL-Portable-*.exe`** — Versión portable (doble clic y listo, sin instalar).
 
 > **Nota sobre Windows SmartScreen:** al ser software comunitario open-source sin certificado comercial de firma, la primera vez Windows puede mostrar *"Windows protegió su PC"*. Haz clic en **Más información → Ejecutar de todas formas**.
 
@@ -74,9 +66,9 @@ Los instaladores generados aparecerán en la carpeta `release/`.
 
 ## Primeros pasos después de abrir HelperSQL
 
-1. Haz clic en el botón **Ajustes (⚙)** en la barra superior.
-2. En **Conexiones SQL Server**, captura tu servidor (`SERVIDOR` o `SERVIDOR\INSTANCIA`), base de datos y credenciales, y pulsa **Probar conexión → Guardar y conectar ahora**.
-3. En **IA en la nube**, selecciona **OpenAI**, **Azure OpenAI** o **Google Gemini**, pega tu API Key y pulsa **Probar conexión con IA → Guardar ajustes**.
+1. Abre **Configuración (⚙)** en la parte inferior de la barra lateral izquierda.
+2. En **Bases de datos**, conecta un servidor **SQL Server** o abre un archivo/carpeta **SQLite** para crear tus sesiones persistentes.
+3. En **IA en la nube**, selecciona **OpenAI**, **Azure OpenAI** o **Google Gemini**, pega tu API Key y pulsa **Probar conexión con IA → Guardar cambios**.
 4. Usa **`Ctrl + Shift + Espacio`** en cualquier momento para mostrar u ocultar HelperSQL encima de SSMS.
 
 ---

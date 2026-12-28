@@ -12,14 +12,13 @@ import {
   Wrench
 } from 'lucide-react';
 import { SORTED_GLOSSARY_KEYS } from '../data/glossary';
-import { QueryResult, SkillLevel } from '../types';
+import { QueryResult } from '../types';
 
 interface SqlCodeCardProps {
   connectionId: string;
   title: string;
   sql: string;
   database: string;
-  skillLevel: SkillLevel;
   isFavorite: boolean;
   initialExplanation?: string[];
   onOpenKeyword: (kw: string) => void;
@@ -37,7 +36,6 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   title,
   sql,
   database,
-  skillLevel,
   isFavorite,
   initialExplanation,
   onOpenKeyword,
@@ -123,7 +121,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
     }
     setExplaining(true);
     try {
-      const text = await window.helperSql.explainSql(sql, skillLevel);
+      const text = await window.helperSql.explainSql(sql, 'intermedio');
       setAiExplain(text);
       setShowSteps(true);
     } catch (err) {
@@ -199,6 +197,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
         </button>
         <button
           onClick={() => onToggleFavorite(title, sql)}
+          title={isFavorite ? 'Quitar del Recetario (Mis favoritos)' : 'Guardar como receta en Mis favoritos'}
           className={`px-2 py-1 rounded-md border inline-flex items-center gap-1 cursor-pointer ml-auto ${
             isFavorite
               ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
@@ -206,7 +205,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
           }`}
         >
           <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
-          {isFavorite ? 'Guardado' : 'Favorito'}
+          {isFavorite ? 'En Recetario' : 'A Recetario'}
         </button>
       </div>
 

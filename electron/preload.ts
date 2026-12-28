@@ -13,6 +13,8 @@ const api = {
   saveSettings: (settings: AppSettings) => ipcRenderer.invoke('settings:save', settings),
   toggleFavorite: (fav: { title: string; sql: string; database: string }) =>
     ipcRenderer.invoke('settings:toggleFavorite', fav),
+  toggleFavoriteRecipe: (recipeKey: string) =>
+    ipcRenderer.invoke('settings:toggleFavoriteRecipe', recipeKey),
   markKeywordLearned: (keyword: string) => ipcRenderer.invoke('settings:learnKeyword', keyword),
 
   // Multi-DB Connections (SQL Server + SQLite)
@@ -74,9 +76,7 @@ const api = {
   windowHideToTray: () => ipcRenderer.invoke('win:hideToTray'),
   windowToggleMaximize: () => ipcRenderer.invoke('win:toggleMaximize'),
   windowSetAlwaysOnTop: (flag: boolean) => ipcRenderer.invoke('win:setAlwaysOnTop', flag),
-  windowSetOpacity: (opacity: number) => ipcRenderer.invoke('win:setOpacity', opacity),
-  windowSnap: (preset: 'bottom-right' | 'top-right' | 'dock-right' | 'center') =>
-    ipcRenderer.invoke('win:snap', preset)
+  windowSetOpacity: (opacity: number) => ipcRenderer.invoke('win:setOpacity', opacity)
 };
 
 contextBridge.exposeInMainWorld('helperSql', api);

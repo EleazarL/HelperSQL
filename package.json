@@ -1,7 +1,7 @@
 {
   "name": "helpersql-desktop",
-  "version": "1.1.0",
-  "description": "HelperSQL — Asistente flotante nativo de Windows con IA para SQL Server (solo lectura estricta)",
+  "version": "1.2.0",
+  "description": "HelperSQL — Asistente flotante nativo de Windows con IA para SQL Server y SQLite (solo lectura estricta)",
   "author": "EleazarL",
   "license": "MIT",
   "main": "dist-electron/main.js",

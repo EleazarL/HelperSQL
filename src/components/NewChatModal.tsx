@@ -117,7 +117,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-3.5 py-2.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
-          <span className="font-semibold text-sm text-slate-100">Nuevo Chat (por BD o esquema)</span>
+          <span className="font-semibold text-sm text-slate-100">Nueva Sesión (por BD o esquema)</span>
           <button
             onClick={onClose}
             className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-100 cursor-pointer"
@@ -191,7 +191,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                   disabled={busy || selectedFolderPaths.size === 0}
                   className="w-full py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-medium cursor-pointer"
                 >
-                  Crear {selectedFolderPaths.size} chat(s) SQLite
+                  Crear {selectedFolderPaths.size} sesión(es) SQLite
                 </button>
               </div>
             )}
@@ -241,7 +241,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
 
                 {selectedConn?.engine === 'sqlserver' && (
                   <label className="block space-y-1">
-                    <span className="text-slate-400">Esquema específico (opcional — 1 chat por esquema)</span>
+                    <span className="text-slate-400">Esquema específico (opcional — 1 sesión por esquema)</span>
                     {loadedSchema && loadedSchema.schemas.length > 0 ? (
                       <select
                         value={schemaFilter}
@@ -267,7 +267,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                 )}
 
                 <label className="block space-y-1">
-                  <span className="text-slate-400">Nombre del chat (opcional)</span>
+                  <span className="text-slate-400">Nombre de la sesión (opcional)</span>
                   <input
                     value={customTitle}
                     onChange={(e) => setCustomTitle(e.target.value)}
@@ -288,7 +288,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                   className="w-full py-2 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
-                  Abrir chat con esta BD
+                  Abrir sesión con esta BD
                 </button>
               </>
             )}

@@ -1,23 +1,23 @@
 import React from 'react';
-import { CheckCircle2, HelpCircle, X } from 'lucide-react';
+import { CheckCircle2, HelpCircle, Star, X } from 'lucide-react';
 import { SQL_GLOSSARY } from '../data/glossary';
-import { SkillLevel } from '../types';
 
 interface KeywordModalProps {
   keyword: string | null;
-  skillLevel: SkillLevel;
-  onChangeLevel: (level: SkillLevel) => void;
+  isFavorite: boolean;
+  onToggleFavorite: (recipeKey: string) => void;
   onClose: () => void;
 }
 
 export const KeywordModal: React.FC<KeywordModalProps> = ({
   keyword,
-  skillLevel,
-  onChangeLevel,
+  isFavorite,
+  onToggleFavorite,
   onClose
 }) => {
   if (!keyword) return null;
-  const entry = SQL_GLOSSARY[keyword.toUpperCase()];
+  const upper = keyword.toUpperCase();
+  const entry = SQL_GLOSSARY[upper];
   if (!entry) return null;
 
   return (
@@ -30,20 +30,25 @@ export const KeywordModal: React.FC<KeywordModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <HelpCircle className="w-4 h-4 text-sky-400" />
-            <span className="font-mono font-bold text-sm text-sky-300">{keyword.toUpperCase()}</span>
+          <div className="flex items-center gap-2 min-w-0">
+            <HelpCircle className="w-4 h-4 text-sky-400 shrink-0" />
+            <span className="font-mono font-bold text-sm text-sky-300 truncate">{upper}</span>
+            <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px] shrink-0">
+              {entry.category}
+            </span>
           </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={skillLevel}
-              onChange={(e) => onChangeLevel(e.target.value as SkillLevel)}
-              className="bg-slate-800 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-200 focus:outline-none"
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={() => onToggleFavorite(upper)}
+              title={isFavorite ? 'Quitar de Mis favoritos' : 'Guardar en Mis favoritos'}
+              className={`p-1 rounded cursor-pointer ${
+                isFavorite
+                  ? 'bg-amber-500/20 text-amber-400'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-amber-300'
+              }`}
             >
-              <option value="principiante">Principiante</option>
-              <option value="intermedio">Intermedio</option>
-              <option value="experto">Experto</option>
-            </select>
+              <Star className={`w-4 h-4 ${isFavorite ? 'fill-amber-400' : ''}`} />
+            </button>
             <button
               onClick={onClose}
               className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer"
@@ -54,10 +59,11 @@ export const KeywordModal: React.FC<KeywordModalProps> = ({
         </div>
 
         <div className="p-4 space-y-3">
-          <p className="text-sm text-slate-100 leading-relaxed">{entry[skillLevel]}</p>
+          <div className="font-semibold text-slate-200">{entry.recipeTitle}</div>
+          <p className="text-slate-200 leading-relaxed">{entry.principiante}</p>
 
           <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
-            <div className="text-slate-400 font-medium mb-1">Ejemplo T-SQL:</div>
+            <div className="text-slate-400 font-medium mb-1">Ejemplo SQL / T-SQL:</div>
             <pre className="font-mono text-xs text-sky-200 whitespace-pre-wrap overflow-x-auto">
               {entry.example}
             </pre>
@@ -71,7 +77,7 @@ export const KeywordModal: React.FC<KeywordModalProps> = ({
         <div className="px-4 py-2.5 bg-slate-950 border-t border-slate-800 flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            Receta SQL · Modo solo lectura
+            Recetario SQL libre
           </span>
           <button
             onClick={onClose}
