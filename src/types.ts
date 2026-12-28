@@ -111,7 +111,7 @@ export interface ChatTurn {
   content: string;
 }
 
-export type AppView = 'chat' | 'schema' | 'diagram' | 'learn' | 'dba' | 'settings';
+export type AppView = 'chat' | 'schema' | 'diagram' | 'learn' | 'dba' | 'updates' | 'settings';
 export type DbaPlugin = 'salud' | 'indices' | 'jobs' | 'backups' | 'espacio';
 
 export interface ChatMessage {
@@ -197,6 +197,9 @@ export interface AppSettings {
   skillLevel: SkillLevel;
   globalShortcut: string;
   alwaysOnTop: boolean;
+  launchOnStartup: boolean;
+  autoUpdate: boolean;
+  lastSeenReleaseVersion: string;
   maxRows: number;
   queryTimeoutSec: number;
   learnedKeywords: string[];
@@ -244,12 +247,14 @@ export interface HelperSqlBridge {
     schemaFilter?: string
   ) => Promise<AiQueryResponse>;
 
-  // Updates (GitHub Releases)
+  // Updates & notifications (GitHub Releases)
   getAppVersion: () => Promise<string>;
   checkForUpdates: () => Promise<UpdateCheckResult>;
   getReleaseNotes: () => Promise<{ releases: ReleaseNoteEntry[]; error?: string }>;
   downloadAndInstallUpdate: (downloadUrl: string, assetName: string, isPortable: boolean) => Promise<{ ok: boolean; message?: string; error?: string }>;
   onUpdateProgress: (cb: (pct: number) => void) => () => void;
+  onUpdateAvailable: (cb: (info: UpdateCheckResult) => void) => () => void;
+  onOpenUpdatesView: (cb: () => void) => () => void;
 
   // File export & window controls
   saveFile: (

@@ -196,6 +196,9 @@ export interface AppSettings {
   skillLevel: SkillLevel;
   globalShortcut: string;
   alwaysOnTop: boolean;
+  launchOnStartup: boolean;
+  autoUpdate: boolean;
+  lastSeenReleaseVersion: string;
   maxRows: number;
   queryTimeoutSec: number;
   learnedKeywords: string[];

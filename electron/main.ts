@@ -6,6 +6,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  Notification,
   Tray
 } from 'electron';
 import fs from 'fs';
@@ -26,7 +27,8 @@ import {
   AppSettings,
   ChatTurn,
   SkillLevel,
-  SqlConnectionConfig
+  SqlConnectionConfig,
+  UpdateCheckResult
 } from './services/types';
 import {
   checkForGithubUpdate,
@@ -39,6 +41,11 @@ let tray: Tray | null = null;
 let isQuitting = false;
 let store: StoreService;
 const dbManager = new DatabaseManager();
+let updatePollTimer: NodeJS.Timeout | null = null;
+let lastNotifiedVersion: string | null = null;
+let lastUpdateCheckAt = 0;
+let autoUpdatingNow = false;
+let latestDetectedUpdate: UpdateCheckResult | null = null;
 
 function getIconPath(): string {
   const candidates = [
@@ -159,6 +166,86 @@ function registerShortcut(accelerator: string): void {
   }
 }
 
+function applyLaunchOnStartup(enabled: boolean): void {
+  if (!app.isPackaged) return;
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: Boolean(enabled),
+      path: process.execPath
+    });
+  } catch {
+    // ignore OS-level restriction
+  }
+}
+
+function showWindowAndOpenUpdates(): void {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  mainWindow.webContents.send('ui:openUpdates');
+}
+
+async function runBackgroundUpdateCheck(force = false): Promise<void> {
+  const now = Date.now();
+  if (!force && now - lastUpdateCheckAt < 3 * 60 * 1000) return;
+  lastUpdateCheckAt = now;
+
+  try {
+    const res = await checkForGithubUpdate();
+    if (!res.hasUpdate) return;
+
+    latestDetectedUpdate = res;
+    mainWindow?.webContents.send('update:available', res);
+
+    const settings = store.loadSettings();
+    const shouldAutoInstall =
+      Boolean(settings.autoUpdate) &&
+      !res.isPortable &&
+      Boolean(res.downloadUrl && res.assetName) &&
+      !autoUpdatingNow;
+
+    if (shouldAutoInstall && res.downloadUrl && res.assetName) {
+      autoUpdatingNow = true;
+      lastNotifiedVersion = res.latestVersion;
+      if (Notification.isSupported()) {
+        const n = new Notification({
+          title: `HelperSQL v${res.latestVersion} — Actualizando automáticamente`,
+          body: 'Descargando en segundo plano. HelperSQL se reiniciará solo al terminar.',
+          icon: getIconPath()
+        });
+        n.on('click', () => showWindowAndOpenUpdates());
+        n.show();
+      }
+      const installRes = await downloadAndInstallUpdate(
+        res.downloadUrl,
+        res.assetName,
+        res.isPortable,
+        (pct) => mainWindow?.webContents.send('update:progress', pct)
+      );
+      if (!installRes.ok) {
+        autoUpdatingNow = false;
+      }
+      return;
+    }
+
+    if (res.latestVersion !== lastNotifiedVersion) {
+      lastNotifiedVersion = res.latestVersion;
+      if (Notification.isSupported()) {
+        const n = new Notification({
+          title: `Nueva actualización de HelperSQL (v${res.latestVersion})`,
+          body: 'Haz clic para ver las notas de Release y actualizar en 1 clic.',
+          icon: getIconPath()
+        });
+        n.on('click', () => showWindowAndOpenUpdates());
+        n.show();
+      }
+    }
+  } catch {
+    // ignore transient offline/network errors
+  }
+}
+
 function registerIpcHandlers(): void {
   // Settings
   ipcMain.handle('settings:get', () => store.loadSettings());
@@ -167,6 +254,10 @@ function registerIpcHandlers(): void {
     store.saveSettings(next);
     mainWindow?.setAlwaysOnTop(next.alwaysOnTop);
     registerShortcut(next.globalShortcut);
+    applyLaunchOnStartup(next.launchOnStartup);
+    if (next.autoUpdate && latestDetectedUpdate?.hasUpdate && !autoUpdatingNow) {
+      runBackgroundUpdateCheck(true).catch(() => {});
+    }
     return store.loadSettings();
   });
 
@@ -383,16 +474,36 @@ if (!singleLock) {
   });
 
   app.whenReady().then(() => {
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('com.helpersql.desktop');
+    }
     store = new StoreService();
     registerIpcHandlers();
     createWindow();
     createTray();
     const settings = store.loadSettings();
     registerShortcut(settings.globalShortcut);
+    applyLaunchOnStartup(settings.launchOnStartup);
+
+    // Check for updates shortly after startup and periodically every 10 minutes
+    setTimeout(() => {
+      runBackgroundUpdateCheck(true).catch(() => {});
+    }, 5000);
+    updatePollTimer = setInterval(() => {
+      runBackgroundUpdateCheck(true).catch(() => {});
+    }, 10 * 60 * 1000);
+
+    mainWindow?.on('show', () => {
+      runBackgroundUpdateCheck(false).catch(() => {});
+    });
   });
 
   app.on('before-quit', async () => {
     isQuitting = true;
+    if (updatePollTimer) {
+      clearInterval(updatePollTimer);
+      updatePollTimer = null;
+    }
     globalShortcut.unregisterAll();
     await dbManager.disconnect();
   });

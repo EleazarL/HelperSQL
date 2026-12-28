@@ -4,6 +4,17 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
+## v1.2.8 — Campanita de notificaciones, actualización automática opcional e inicio con Windows
+
+### Novedades
+- **Campanita de notificaciones (`🔔`) en la barra lateral:** acceso en 1 clic a **Actualizaciones y Notas Release** sin pasar por Configuración.
+- **Avisos automáticos al publicarse una nueva versión:** HelperSQL revisa GitHub Releases en segundo plano cada 10 minutos, ilumina la campanita con insignia (`1`) y muestra una **notificación nativa de Windows** (al hacer clic te lleva directo a las notas y actualización).
+- **Mantener actualizado automáticamente (opcional):** interruptor dentro de **Actualizaciones y Notas Release** para descargar, instalar silenciosamente y reiniciar HelperSQL solo cuando haya nueva versión.
+- **Abrir al iniciar Windows (opcional):** nueva casilla en **Configuración → General** usando el inicio nativo de Windows.
+- **Configuración más simple:** enfocada únicamente en **IA en la nube** y **General**.
+
+---
+
 ## v1.2.7 — Conexión emergente por sesión y pestaña de Actualizaciones + Notas de Release
 
 ### Novedades

@@ -69,6 +69,20 @@ const api = {
       ipcRenderer.removeListener('update:progress', listener);
     };
   },
+  onUpdateAvailable: (cb: (info: unknown) => void) => {
+    const listener = (_ev: unknown, info: unknown) => cb(info);
+    ipcRenderer.on('update:available', listener);
+    return () => {
+      ipcRenderer.removeListener('update:available', listener);
+    };
+  },
+  onOpenUpdatesView: (cb: () => void) => {
+    const listener = () => cb();
+    ipcRenderer.on('ui:openUpdates', listener);
+    return () => {
+      ipcRenderer.removeListener('ui:openUpdates', listener);
+    };
+  },
 
   // File export & window controls
   saveFile: (defaultName: string, content: string, filterName: string, ext: string) =>

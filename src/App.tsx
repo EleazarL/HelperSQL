@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  Bell,
   BookOpen,
   MessageSquare,
   Network,
@@ -17,6 +18,7 @@ import { SchemaView } from './components/SchemaView';
 import { SessionBar } from './components/SessionBar';
 import { SettingsTab, SettingsView } from './components/SettingsView';
 import { TitleBar } from './components/TitleBar';
+import { UpdatesView } from './components/UpdatesView';
 import {
   AppSettings,
   AppView,
@@ -114,6 +116,17 @@ export const App: React.FC = () => {
       checkForUpdates().catch(() => {});
     };
     boot();
+
+    const unsubUpdate = window.helperSql.onUpdateAvailable((info) => {
+      setUpdateInfo(info);
+    });
+    const unsubOpenUpdates = window.helperSql.onOpenUpdatesView(() => {
+      setActiveView('updates');
+    });
+    return () => {
+      unsubUpdate();
+      unsubOpenUpdates();
+    };
   }, []);
 
   if (!settings) {
@@ -406,6 +419,18 @@ export const App: React.FC = () => {
     setActiveView('settings');
   };
 
+  const handleOpenUpdates = () => {
+    setActiveView('updates');
+    if (settings && settings.lastSeenReleaseVersion !== appVersion) {
+      persistSettings({ ...settings, lastSeenReleaseVersion: appVersion }).catch(() => {});
+    }
+  };
+
+  const handleToggleAutoUpdate = async (enabled: boolean) => {
+    if (!settings) return;
+    await persistSettings({ ...settings, autoUpdate: enabled });
+  };
+
   const handleToggleAlwaysOnTop = async () => {
     const flag = !settings.alwaysOnTop;
     await window.helperSql.windowSetAlwaysOnTop(flag);
@@ -445,6 +470,10 @@ export const App: React.FC = () => {
     { id: 'dba', label: 'Plugins DBA (Próximamente)', icon: <Activity className="w-4 h-4" />, soon: true }
   ];
 
+  const hasUnreadRelease = Boolean(
+    appVersion && settings.lastSeenReleaseVersion !== appVersion
+  );
+
   const showSessionBar =
     activeView === 'chat' || activeView === 'schema' || activeView === 'diagram';
 
@@ -456,7 +485,7 @@ export const App: React.FC = () => {
         schema={activeSchema}
         connecting={connecting}
         updateInfo={updateInfo}
-        onOpenUpdates={() => handleOpenSettings('updates')}
+        onOpenUpdates={handleOpenUpdates}
         onOpenNewSession={() => openNewSessionModal()}
         onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
         onOpacityChange={(val) => window.helperSql.windowSetOpacity(val)}
@@ -476,7 +505,7 @@ export const App: React.FC = () => {
       )}
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Left Navigation Rail (Settings pinned at bottom) */}
+        {/* Left Navigation Rail (Bell Notifications + Settings pinned at bottom) */}
         <nav className="w-10 sm:w-12 bg-slate-900 border-r border-slate-800 flex flex-col items-center py-2 gap-1.5 shrink-0">
           {mainNavItems.map((item) => {
             const active = activeView === item.id;
@@ -506,14 +535,38 @@ export const App: React.FC = () => {
 
           <div className="flex-1" />
 
-          {/* Settings in Left Rail with update indicator */}
+          {/* Notification Bell -> Direct to Updates & Release Notes */}
           <button
-            onClick={() => handleOpenSettings(updateInfo?.hasUpdate ? 'updates' : settingsTab)}
+            onClick={handleOpenUpdates}
             title={
               updateInfo?.hasUpdate
-                ? `Configuración · Actualización v${updateInfo.latestVersion} disponible`
-                : 'Configuración, IA y Actualizaciones'
+                ? `¡Nueva actualización v${updateInfo.latestVersion} disponible! — Ver notas`
+                : hasUnreadRelease
+                ? `Novedades de v${appVersion} — Ver Notas de Release`
+                : 'Notificaciones, Actualizaciones y Notas Release'
             }
+            className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+              activeView === 'updates'
+                ? 'bg-sky-600 text-white'
+                : updateInfo?.hasUpdate
+                ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+            }`}
+          >
+            <Bell className="w-4 h-4" />
+            {updateInfo?.hasUpdate ? (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-bold flex items-center justify-center animate-pulse">
+                1
+              </span>
+            ) : hasUnreadRelease ? (
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-sky-400" />
+            ) : null}
+          </button>
+
+          {/* Settings (IA & General) */}
+          <button
+            onClick={() => handleOpenSettings(settingsTab)}
+            title="Configuración (IA y General)"
             className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
               activeView === 'settings'
                 ? 'bg-sky-600 text-white'
@@ -521,9 +574,6 @@ export const App: React.FC = () => {
             }`}
           >
             <Settings className="w-4 h-4" />
-            {updateInfo?.hasUpdate && (
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            )}
           </button>
         </nav>
 
@@ -589,14 +639,22 @@ export const App: React.FC = () => {
 
           {activeView === 'dba' && <DbaView />}
 
+          {activeView === 'updates' && (
+            <UpdatesView
+              appVersion={appVersion}
+              updateInfo={updateInfo}
+              autoUpdate={Boolean(settings.autoUpdate)}
+              onToggleAutoUpdate={handleToggleAutoUpdate}
+              onCheckForUpdates={checkForUpdates}
+            />
+          )}
+
           {activeView === 'settings' && (
             <SettingsView
               initialTab={settingsTab}
               settings={settings}
               appVersion={appVersion}
-              updateInfo={updateInfo}
               onSaveSettings={persistSettings}
-              onCheckForUpdates={checkForUpdates}
             />
           )}
         </div>
