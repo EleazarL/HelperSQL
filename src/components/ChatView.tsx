@@ -191,7 +191,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       }
       setBusy(true);
       try {
-        const res = await window.sqlCopilot.findRelations(args[0], args[1]);
+        const res = await window.helperSql.findRelations(args[0], args[1]);
         if (!res.found) {
           pushMsg({
             role: 'assistant',
@@ -268,14 +268,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
       }
       setBusy(true);
       try {
-        const def = await window.sqlCopilot.getObjectDefinition(objName);
+        const def = await window.helperSql.getObjectDefinition(objName);
         if (!def) {
           pushMsg({
             role: 'assistant',
             text: `No se encontró definición visible para "${objName}" (verifica el nombre o el permiso VIEW DEFINITION).`
           });
         } else {
-          const explanation = await window.sqlCopilot.explainSql(def, settings.skillLevel, objName);
+          const explanation = await window.helperSql.explainSql(def, settings.skillLevel, objName);
           pushMsg({ role: 'assistant', text: explanation });
         }
       } catch (err) {
@@ -304,7 +304,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
     setBusy(true);
     try {
-      const reply = await window.sqlCopilot.askAi(aiHistory, text, settings.skillLevel);
+      const reply = await window.helperSql.askAi(aiHistory, text, settings.skillLevel);
       setAiHistory((prev) => [
         ...prev.slice(-10),
         { role: 'user', content: text },
@@ -331,7 +331,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const handleFixWithAi = async (failedSql: string, sqlError: string) => {
     setBusy(true);
     try {
-      const fixed = await window.sqlCopilot.fixSqlError(failedSql, sqlError);
+      const fixed = await window.helperSql.fixSqlError(failedSql, sqlError);
       pushMsg({
         role: 'assistant',
         text: fixed.message,

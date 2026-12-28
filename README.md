@@ -1,4 +1,4 @@
-# SQL Copilot — Asistente Nativo de Windows para SQL Server
+# HelperSQL — Asistente Nativo de Windows para SQL Server
 
 Aplicación de escritorio nativa para Windows (`.exe` instalable) diseñada como un **minichat flotante siempre encima de SQL Server Management Studio (SSMS)**, con conexión real a SQL Server, IA en la nube y **modo solo lectura estricto**.
 
@@ -22,7 +22,7 @@ Aplicación de escritorio nativa para Windows (`.exe` instalable) diseñada como
 
 Cada cambio en `main` compila automáticamente en un servidor Windows de GitHub Actions:
 
-1. Entra a la pestaña **Releases** de este repositorio y descarga **`SQL-Copilot-Setup-1.0.0.exe`** (instalador completo con acceso directo) o **`SQL-Copilot-Portable-1.0.0.exe`** (sin instalación).
+1. Entra a la pestaña **Releases** de este repositorio y descarga **`HelperSQL-Setup-1.0.0.exe`** (instalador completo con acceso directo) o **`HelperSQL-Portable-1.0.0.exe`** (sin instalación).
 2. Ejecútalo en tu Windows 10/11.
 3. Abre **Ajustes (⚙)** en la barra superior para agregar tu servidor SQL Server y tu API Key de IA (OpenAI, Azure OpenAI o Gemini).
 
@@ -32,16 +32,16 @@ Se recomienda crear un usuario dedicado de solo lectura:
 
 ```sql
 USE [TuBaseDeDatos];
-CREATE USER [sql_copilot_reader] FOR LOGIN [sql_copilot_reader];
-ALTER ROLE [db_datareader] ADD MEMBER [sql_copilot_reader];
-GRANT VIEW DEFINITION TO [sql_copilot_reader];
+CREATE USER [helpersql_reader] FOR LOGIN [helpersql_reader];
+ALTER ROLE [db_datareader] ADD MEMBER [helpersql_reader];
+GRANT VIEW DEFINITION TO [helpersql_reader];
 
 -- Opcional, solo si quieres usar /salud, /indices, /jobs y /backups:
 USE [master];
-GRANT VIEW SERVER STATE TO [sql_copilot_reader];
+GRANT VIEW SERVER STATE TO [helpersql_reader];
 USE [msdb];
-CREATE USER [sql_copilot_reader] FOR LOGIN [sql_copilot_reader];
-ALTER ROLE [SQLAgentReaderRole] ADD MEMBER [sql_copilot_reader];
+CREATE USER [helpersql_reader] FOR LOGIN [helpersql_reader];
+ALTER ROLE [SQLAgentReaderRole] ADD MEMBER [helpersql_reader];
 ```
 
 ## Compilar manualmente en tu PC con Windows

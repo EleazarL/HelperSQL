@@ -43,7 +43,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       <div className="flex items-center gap-2 min-w-0">
         <div className="flex items-center gap-1.5 shrink-0">
           <Sparkles className="w-4 h-4 text-sky-400" />
-          <span className="font-semibold text-sm text-slate-100 tracking-tight">SQL Copilot</span>
+          <span className="font-semibold text-sm text-slate-100 tracking-tight">HelperSQL</span>
         </div>
 
         <div className="app-no-drag flex items-center gap-1.5 min-w-0">
@@ -198,21 +198,21 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
         {/* Native Window Controls */}
         <button
-          onClick={() => window.sqlCopilot.windowMinimize()}
+          onClick={() => window.helperSql.windowMinimize()}
           title="Minimizar"
           className="p-1.5 rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-100 cursor-pointer"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
         <button
-          onClick={() => window.sqlCopilot.windowToggleMaximize()}
+          onClick={() => window.helperSql.windowToggleMaximize()}
           title="Maximizar / Restaurar"
           className="p-1.5 rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-100 cursor-pointer"
         >
           <Maximize2 className="w-3.5 h-3.5" />
         </button>
         <button
-          onClick={() => window.sqlCopilot.windowHideToTray()}
+          onClick={() => window.helperSql.windowHideToTray()}
           title="Ocultar a la bandeja de Windows (Ctrl+Shift+Espacio para volver)"
           className="p-1.5 rounded-md text-slate-400 hover:bg-rose-600 hover:text-white cursor-pointer"
         >

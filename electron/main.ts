@@ -111,12 +111,12 @@ function toggleWindowVisibility(): void {
 function createTray(): void {
   const icon = nativeImage.createFromPath(getIconPath());
   tray = new Tray(icon.resize({ width: 16, height: 16 }));
-  tray.setToolTip('SQL Copilot — Asistente SQL Server (Solo Lectura)');
+  tray.setToolTip('HelperSQL — Asistente SQL Server (Solo Lectura)');
 
   const rebuildMenu = () => {
     const settings = store.loadSettings();
     const menu = Menu.buildFromTemplate([
-      { label: 'Mostrar / Ocultar SQL Copilot', click: () => toggleWindowVisibility() },
+      { label: 'Mostrar / Ocultar HelperSQL', click: () => toggleWindowVisibility() },
       {
         label: 'Siempre encima (sobre SSMS)',
         type: 'checkbox',
@@ -137,7 +137,7 @@ function createTray(): void {
       },
       { type: 'separator' },
       {
-        label: 'Salir de SQL Copilot',
+        label: 'Salir de HelperSQL',
         click: () => {
           isQuitting = true;
           app.quit();

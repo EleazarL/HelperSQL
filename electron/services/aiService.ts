@@ -223,7 +223,7 @@ export async function askSqlAssistant(
   skillLevel: SkillLevel
 ): Promise<AiQueryResponse> {
   const schemaContext = serializeSchemaForPrompt(schema, userMessage);
-  const systemPrompt = `Eres SQL Copilot, un asistente experto en Microsoft SQL Server (T-SQL) para un gestor de sistemas.
+  const systemPrompt = `Eres HelperSQL, un asistente experto en Microsoft SQL Server (T-SQL) para un gestor de sistemas.
 Reglas estrictas:
 1. SOLO LECTURA ESTRICTA: Jamás generes INSERT, UPDATE, DELETE, DROP, TRUNCATE, ALTER, CREATE, EXEC ni SELECT INTO. Si el usuario pide modificar o borrar datos, explica amablemente que la aplicación es estrictamente de solo lectura por seguridad y no generes SQL de escritura.
 2. Usa ÚNICAMENTE tablas y columnas que existan exactamente en el esquema proporcionado. Nunca inventes nombres de tablas o columnas.

@@ -40,7 +40,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const boot = async () => {
-      const loaded = await window.sqlCopilot.getSettings();
+      const loaded = await window.helperSql.getSettings();
       setSettings(loaded);
       if (loaded.activeConnectionId) {
         handleConnect(loaded.activeConnectionId);
@@ -53,9 +53,9 @@ export const App: React.FC = () => {
     setConnecting(true);
     setConnectError(null);
     try {
-      const s = await window.sqlCopilot.connect(connectionId);
+      const s = await window.helperSql.connect(connectionId);
       setSchema(s);
-      const refreshed = await window.sqlCopilot.getSettings();
+      const refreshed = await window.helperSql.getSettings();
       setSettings(refreshed);
     } catch (err) {
       setConnectError(err instanceof Error ? err.message : String(err));
@@ -66,25 +66,25 @@ export const App: React.FC = () => {
   };
 
   const handleSaveSettings = async (next: AppSettings) => {
-    const saved = await window.sqlCopilot.saveSettings(next);
+    const saved = await window.helperSql.saveSettings(next);
     setSettings(saved);
   };
 
   const handleToggleAlwaysOnTop = async () => {
     if (!settings) return;
     const flag = !settings.alwaysOnTop;
-    await window.sqlCopilot.windowSetAlwaysOnTop(flag);
+    await window.helperSql.windowSetAlwaysOnTop(flag);
     setSettings({ ...settings, alwaysOnTop: flag });
   };
 
   const handleOpenKeyword = async (kw: string) => {
     setActiveKeyword(kw);
-    const updated = await window.sqlCopilot.markKeywordLearned(kw);
+    const updated = await window.helperSql.markKeywordLearned(kw);
     setSettings(updated);
   };
 
   const handleToggleFavorite = async (title: string, sql: string) => {
-    const updated = await window.sqlCopilot.toggleFavorite({
+    const updated = await window.helperSql.toggleFavorite({
       title,
       sql,
       database: schema?.database || 'SQL Server'
@@ -94,7 +94,7 @@ export const App: React.FC = () => {
 
   const handleChangeSkillLevel = async (level: SkillLevel) => {
     if (!settings) return;
-    const saved = await window.sqlCopilot.saveSettings({ ...settings, skillLevel: level });
+    const saved = await window.helperSql.saveSettings({ ...settings, skillLevel: level });
     setSettings(saved);
   };
 
@@ -102,7 +102,7 @@ export const App: React.FC = () => {
     if (!schema) return;
     setConnecting(true);
     try {
-      const fresh = await window.sqlCopilot.reloadSchema();
+      const fresh = await window.helperSql.reloadSchema();
       setSchema(fresh);
     } catch (err) {
       setConnectError(err instanceof Error ? err.message : String(err));
@@ -128,7 +128,7 @@ export const App: React.FC = () => {
     } else if (mode === 'schema') {
       await handleReloadSchema();
     } else if (mode === 'bounds') {
-      await window.sqlCopilot.windowCenter();
+      await window.helperSql.windowCenter();
     }
   };
 
@@ -140,7 +140,7 @@ export const App: React.FC = () => {
   if (!settings) {
     return (
       <div className="h-screen w-screen bg-slate-950 text-slate-300 flex items-center justify-center text-xs">
-        Cargando SQL Copilot...
+        Cargando HelperSQL...
       </div>
     );
   }
@@ -163,7 +163,7 @@ export const App: React.FC = () => {
         onSelectConnection={handleConnect}
         onOpenSettings={() => setSettingsOpen(true)}
         onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
-        onOpacityChange={(val) => window.sqlCopilot.windowSetOpacity(val)}
+        onOpacityChange={(val) => window.helperSql.windowSetOpacity(val)}
         onResetAction={handleResetAction}
       />
 

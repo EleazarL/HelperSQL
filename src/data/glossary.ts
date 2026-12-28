@@ -77,7 +77,7 @@ export const SQL_GLOSSARY: Record<string, GlossaryEntry> = {
     intermedio: 'Predicado de enlace dentro de una cláusula JOIN (usualmente PK = FK).',
     experto: 'Se evalúa durante la operación de join, antes del filtro WHERE.',
     example: 'INNER JOIN dbo.Categorias c\n  ON p.CategoriaID = c.CategoriaID',
-    tip: 'Usa /relaciones para que SQL Copilot descubra la condición ON exacta de tu base de datos.'
+    tip: 'Usa /relaciones para que HelperSQL descubra la condición ON exacta de tu base de datos.'
   },
   WHERE: {
     principiante: 'Filtra los resultados para quedarte solo con las filas que cumplen tu condición.',

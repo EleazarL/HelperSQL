@@ -149,7 +149,7 @@ export interface AppSettings {
 export type AppView = 'chat' | 'schema' | 'diagram' | 'dba' | 'learn' | 'favs';
 export type DbaPlugin = 'salud' | 'indices' | 'jobs' | 'backups' | 'espacio';
 
-export interface SqlCopilotBridge {
+export interface HelperSqlBridge {
   getSettings: () => Promise<AppSettings>;
   saveSettings: (settings: AppSettings) => Promise<AppSettings>;
   toggleFavorite: (fav: { title: string; sql: string; database: string }) => Promise<AppSettings>;
@@ -183,6 +183,6 @@ export interface SqlCopilotBridge {
 
 declare global {
   interface Window {
-    sqlCopilot: SqlCopilotBridge;
+    helperSql: HelperSqlBridge;
   }
 }

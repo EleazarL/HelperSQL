@@ -41,7 +41,7 @@ jobs:
       - name: Upload Windows .exe installers as Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SQL-Copilot-Windows-Installers
+          name: HelperSQL-Windows-Installers
           path: |
             release/*.exe
             !release/*blockmap
@@ -54,10 +54,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v1.0.0"
+          $title = "HelperSQL v1.0.0 (Windows .exe)"
+          $notes = "Instalador nativo de Windows (.exe NSIS) y versión portable de HelperSQL para SQL Server (solo lectura estricta)."
           $files = Get-ChildItem -Path release -Filter *.exe | ForEach-Object { $_.FullName }
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
+            gh release edit $tag --title $title --notes $notes
             gh release upload $tag $files --clobber
           } else {
-            gh release create $tag $files --title "SQL Copilot v1.0.0 (Windows .exe)" --notes "Instalador nativo de Windows (.exe NSIS) y versión portable de SQL Copilot para SQL Server (solo lectura estricta)."
+            gh release create $tag $files --title $title --notes $notes
           }

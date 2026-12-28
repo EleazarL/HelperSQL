@@ -72,7 +72,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setTestingSql(true);
     setSqlTestMsg(null);
     try {
-      const res = await window.sqlCopilot.testConnection(editingConn);
+      const res = await window.helperSql.testConnection(editingConn);
       if (res.ok) {
         setSqlTestMsg({ ok: true, text: `Conexión exitosa: ${res.version || 'SQL Server'}` });
       } else {
@@ -121,7 +121,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setTestingAi(true);
     setAiTestMsg(null);
     try {
-      const res = await window.sqlCopilot.testAi(draft.ai);
+      const res = await window.helperSql.testAi(draft.ai);
       if (res.ok) {
         setAiTestMsg({ ok: true, text: `IA verificada: ${res.reply}` });
       } else {
@@ -159,7 +159,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="w-full max-w-2xl max-h-[90vh] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl flex flex-col overflow-hidden text-xs">
         {/* Header */}
         <div className="px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
-          <span className="font-semibold text-sm text-slate-100">Ajustes de SQL Copilot</span>
+          <span className="font-semibold text-sm text-slate-100">Ajustes de HelperSQL</span>
           <button
             onClick={onClose}
             className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-100 cursor-pointer"
@@ -499,7 +499,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </label>
 
               <p className="text-slate-400 leading-relaxed">
-                Privacidad: SQL Copilot envía únicamente los nombres de tablas, columnas y llaves foráneas relevantes
+                Privacidad: HelperSQL envía únicamente los nombres de tablas, columnas y llaves foráneas relevantes
                 para tu pregunta. <strong>Nunca</strong> envía los datos de tus tablas a la IA.
               </p>
 

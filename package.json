@@ -1,7 +1,7 @@
 {
-  "name": "sql-copilot-desktop",
+  "name": "helpersql-desktop",
   "version": "1.0.0",
-  "description": "Asistente flotante nativo de Windows con IA para SQL Server (solo lectura estricta)",
+  "description": "HelperSQL — Asistente flotante nativo de Windows con IA para SQL Server (solo lectura estricta)",
   "author": "EleazarL",
   "license": "MIT",
   "main": "dist-electron/main.js",
@@ -38,8 +38,8 @@
     "vitest": "^2.1.8"
   },
   "build": {
-    "appId": "com.sqlcopilot.desktop",
-    "productName": "SQL Copilot",
+    "appId": "com.helpersql.desktop",
+    "productName": "HelperSQL",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -65,17 +65,17 @@
       "icon": "build/icon.ico"
     },
     "nsis": {
-      "artifactName": "SQL-Copilot-Setup-${version}.${ext}",
+      "artifactName": "HelperSQL-Setup-${version}.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "SQL Copilot",
-      "uninstallDisplayName": "SQL Copilot para SQL Server"
+      "shortcutName": "HelperSQL",
+      "uninstallDisplayName": "HelperSQL para SQL Server"
     },
     "portable": {
-      "artifactName": "SQL-Copilot-Portable-${version}.${ext}"
+      "artifactName": "HelperSQL-Portable-${version}.${ext}"
     }
   }
 }

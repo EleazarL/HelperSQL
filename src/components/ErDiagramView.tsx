@@ -90,7 +90,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({ schema, onSendComm
   const handleExportSvg = async () => {
     const el = document.getElementById('real-er-svg');
     if (!el) return;
-    await window.sqlCopilot.saveFile(
+    await window.helperSql.saveFile(
       `${schema.database}_diagrama_ER.svg`,
       el.outerHTML,
       'Imagen vectorial SVG',

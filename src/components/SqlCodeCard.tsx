@@ -90,7 +90,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
     setRunning(true);
     setError(null);
     try {
-      const res = await window.sqlCopilot.executeQuery(sql);
+      const res = await window.helperSql.executeQuery(sql);
       setResult(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -121,7 +121,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
     }
     setExplaining(true);
     try {
-      const text = await window.sqlCopilot.explainSql(sql, skillLevel);
+      const text = await window.helperSql.explainSql(sql, skillLevel);
       setAiExplain(text);
       setShowSteps(true);
     } catch (err) {
@@ -147,7 +147,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
       )
       .join('\n');
     const safeName = `${title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40) || 'consulta'}.csv`;
-    await window.sqlCopilot.saveFile(safeName, `\uFEFF${header}\n${body}`, 'Archivo CSV', 'csv');
+    await window.helperSql.saveFile(safeName, `\uFEFF${header}\n${body}`, 'Archivo CSV', 'csv');
   };
 
   return (

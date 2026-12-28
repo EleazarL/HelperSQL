@@ -49,6 +49,6 @@ const api = {
   windowCenter: () => ipcRenderer.invoke('win:center')
 };
 
-contextBridge.exposeInMainWorld('sqlCopilot', api);
+contextBridge.exposeInMainWorld('helperSql', api);
 
-export type SqlCopilotApi = typeof api;
+export type HelperSqlApi = typeof api;

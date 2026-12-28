@@ -26,7 +26,7 @@ export const DbaView: React.FC<DbaViewProps> = ({ schema, activeTab, onChangeTab
     setLoading(true);
     setError(null);
     try {
-      const res = await window.sqlCopilot.runDbaPlugin(plugin);
+      const res = await window.helperSql.runDbaPlugin(plugin);
       setResult(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -52,7 +52,7 @@ export const DbaView: React.FC<DbaViewProps> = ({ schema, activeTab, onChangeTab
           .join(',')
       )
       .join('\n');
-    await window.sqlCopilot.saveFile(
+    await window.helperSql.saveFile(
       `dba_${activeTab}_${schema?.database || 'sql'}.csv`,
       `\uFEFF${header}\n${body}`,
       'Archivo CSV',

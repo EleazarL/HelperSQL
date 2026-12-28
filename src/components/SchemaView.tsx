@@ -41,7 +41,7 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
     const a = tableA || schema.tables[0]?.fullName;
     const b = tableB || schema.tables[1]?.fullName || a;
     if (!a || !b) return;
-    const res = await window.sqlCopilot.findRelations(a, b);
+    const res = await window.helperSql.findRelations(a, b);
     setRelResult(res);
   };
 
