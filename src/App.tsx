@@ -597,6 +597,7 @@ export const App: React.FC = () => {
               activeSession={activeSession}
               schema={activeSchema}
               onOpenNewSession={openNewSessionModal}
+              onOpenAiSettings={() => handleOpenSettings('ai')}
               onQuickSqliteFile={handleQuickSqliteFile}
               onUpdateActiveSession={handleUpdateActiveSession}
               onOpenKeyword={handleOpenKeyword}

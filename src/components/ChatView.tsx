@@ -3,7 +3,9 @@ import {
   Database,
   FileCode2,
   FolderOpen,
+  KeyRound,
   Loader2,
+  Lock,
   Mic,
   MicOff,
   Send,
@@ -25,6 +27,7 @@ interface ChatViewProps {
   activeSession: ChatSession | null;
   schema: DatabaseSchema | null;
   onOpenNewSession: (tab?: NewSessionModalTab) => void;
+  onOpenAiSettings: () => void;
   onQuickSqliteFile: () => void;
   onUpdateActiveSession: (updater: (session: ChatSession) => ChatSession) => void;
   onOpenKeyword: (kw: string) => void;
@@ -38,6 +41,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   activeSession,
   schema,
   onOpenNewSession,
+  onOpenAiSettings,
   onQuickSqliteFile,
   onUpdateActiveSession,
   onOpenKeyword,
@@ -51,6 +55,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  const hasApiKey = Boolean(settings.ai.apiKey?.trim());
+  const canChat = Boolean(activeSession && schema && hasApiKey);
 
   const messages = activeSession?.messages || [];
   const aiHistory = activeSession?.aiHistory || [];
@@ -76,9 +83,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
     if (pendingPrompt) {
       const prompt = pendingPrompt;
       onConsumePendingPrompt?.();
-      setInput(prompt);
+      if (canChat) {
+        setInput(prompt);
+      }
     }
-  }, [pendingPrompt]);
+  }, [pendingPrompt, canChat]);
 
   const pushMsg = (msg: Omit<ChatMessage, 'id'>) => {
     if (!activeSession) return;
@@ -94,31 +103,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const handleSend = async (rawText?: string) => {
     const text = (rawText ?? input).trim();
-    if (!text || busy) return;
+    if (!text || busy || !activeSession || !schema || !hasApiKey) return;
     setInput('');
 
-    if (!activeSession) {
-      onOpenNewSession();
-      return;
-    }
-
     pushMsg({ role: 'user', text });
-
-    if (!schema) {
-      pushMsg({
-        role: 'assistant',
-        text: 'Esta sesión no tiene la base de datos conectada. Revisa la conexión en Configuración o crea una nueva sesión.'
-      });
-      return;
-    }
-
-    if (!settings.ai.apiKey) {
-      pushMsg({
-        role: 'assistant',
-        text: 'Configura tu API Key de IA en la sección Configuración (barra izquierda) para generar consultas en lenguaje natural.'
-      });
-      return;
-    }
 
     setBusy(true);
     try {
@@ -159,7 +147,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   const handleFixWithAi = async (failedSql: string, sqlError: string) => {
-    if (!activeSession) return;
+    if (!activeSession || !hasApiKey) return;
     setBusy(true);
     try {
       const fixed = await window.helperSql.fixSqlError(
@@ -186,6 +174,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   const toggleVoice = () => {
+    if (!canChat) return;
     if (listening) {
       recognitionRef.current?.stop();
       setListening(false);
@@ -241,6 +230,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
     `Haz un resumen relacionando ${firstTable} con ${secondTable}`
   ];
 
+  const inputPlaceholder = !activeSession
+    ? 'Abre o crea una sesión para usar el chat...'
+    : !hasApiKey
+    ? 'Configura tu API Key de IA para activar el chat...'
+    : !schema
+    ? 'Conectando base de datos de esta sesión...'
+    : listening
+    ? 'Escuchando...'
+    : 'Escribe tu consulta en español...';
+
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-slate-950">
       {/* Minimal Session Context Bar (No skill level selector) */}
@@ -256,11 +255,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <span>Sin sesión activa</span>
           )}
         </div>
-        {schema && (
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">
-            {schema.engine === 'sqlite' ? 'SQLite' : 'SQL Server'}
-          </span>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {!hasApiKey && (
+            <button
+              onClick={onOpenAiSettings}
+              className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <KeyRound className="w-2.5 h-2.5" />
+              IA sin configurar
+            </button>
+          )}
+          {schema && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
+              {schema.engine === 'sqlite' ? 'SQLite' : 'SQL Server'}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Messages Feed */}
@@ -301,7 +311,37 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
         )}
 
-        {activeSession && messages.length === 0 && (
+        {/* API Key Required Lock Card */}
+        {activeSession && !hasApiKey && (
+          <div className="p-4 rounded-xl bg-amber-950/25 border border-amber-500/40 space-y-3">
+            <div className="flex items-start gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                <KeyRound className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div className="font-semibold text-sm text-amber-200">
+                  Configura tu API Key de IA para activar el chat
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  El chat permanecerá bloqueado hasta que agregues una API Key válida (OpenAI,
+                  Google Gemini o Azure OpenAI). Mientras tanto ya puedes usar{' '}
+                  <strong className="text-slate-100">Esquema Real</strong>,{' '}
+                  <strong className="text-slate-100">Diagrama ER</strong> y el{' '}
+                  <strong className="text-slate-100">Recetario SQL</strong> sin necesidad de IA.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={onOpenAiSettings}
+              className="px-3.5 py-2 rounded-lg bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-md shadow-sky-500/20 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Configurar IA en la nube
+            </button>
+          </div>
+        )}
+
+        {activeSession && hasApiKey && messages.length === 0 && (
           <div className="p-3.5 sm:p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
             <div
               className="font-semibold text-slate-100 flex items-center gap-1.5"
@@ -365,9 +405,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     {m.candidateTables.map((tbl) => (
                       <button
                         key={tbl}
+                        disabled={!canChat || busy}
                         onClick={() => handleSend(`Sí, usa la tabla ${tbl}`)}
                         style={{ fontSize: `${Math.max(12, chatFontSize - 1)}px` }}
-                        className="px-2 py-1 rounded-md bg-sky-600/20 border border-sky-500/40 hover:bg-sky-600/35 text-sky-200 font-mono cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-sky-600/20 border border-sky-500/40 hover:bg-sky-600/35 disabled:opacity-40 text-sky-200 font-mono cursor-pointer disabled:cursor-not-allowed"
                       >
                         ✓ {tbl}
                       </button>
@@ -386,7 +427,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     initialExplanation={m.explanation}
                     onOpenKeyword={onOpenKeyword}
                     onToggleFavorite={onToggleFavorite}
-                    onFixWithAi={handleFixWithAi}
+                    onFixWithAi={hasApiKey ? handleFixWithAi : undefined}
                   />
                 )}
               </div>
@@ -412,42 +453,59 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      {/* Clean Plain-Text Input Footer (No slash commands) */}
+      {/* Clean Plain-Text Input Footer (Locked cleanly until session + API Key are ready) */}
       <div className="p-2 border-t border-slate-800 bg-slate-900 shrink-0">
-        <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-700 focus-within:border-sky-500 rounded-lg px-2.5 py-1.5">
+        <div
+          className={`flex items-center gap-1.5 bg-slate-950 border rounded-lg px-2.5 py-1.5 transition-colors ${
+            canChat
+              ? 'border-slate-700 focus-within:border-sky-500'
+              : 'border-slate-800 opacity-75'
+          }`}
+        >
+          {!canChat && <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />}
           <input
             type="text"
             value={input}
+            disabled={!canChat || busy}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleSend();
             }}
             style={{ fontSize: `${chatFontSize}px` }}
-            placeholder={
-              listening
-                ? 'Escuchando...'
-                : 'Escribe tu consulta en español...'
-            }
-            className="flex-1 bg-transparent text-slate-100 placeholder-slate-500 focus:outline-none min-w-0"
+            placeholder={inputPlaceholder}
+            className="flex-1 bg-transparent text-slate-100 placeholder-slate-500 focus:outline-none min-w-0 disabled:cursor-not-allowed"
           />
-          <button
-            onClick={toggleVoice}
-            title={listening ? 'Detener dictado' : 'Dictar por voz'}
-            className={`p-1 rounded-md cursor-pointer shrink-0 ${
-              listening
-                ? 'bg-rose-600 text-white animate-pulse'
-                : 'text-slate-400 hover:bg-slate-800 hover:text-sky-400'
-            }`}
-          >
-            {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-          </button>
-          <button
-            onClick={() => handleSend()}
-            disabled={busy || !input.trim()}
-            className="px-2.5 py-1 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white text-xs font-medium inline-flex items-center cursor-pointer shrink-0"
-          >
-            <Send className="w-3.5 h-3.5" />
-          </button>
+          {!hasApiKey ? (
+            <button
+              onClick={onOpenAiSettings}
+              className="px-2.5 py-1 rounded-md bg-amber-500/20 border border-amber-500/40 hover:bg-amber-500/30 text-amber-200 text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <KeyRound className="w-3 h-3" />
+              Configurar IA
+            </button>
+          ) : (
+            <>
+              <button
+                onClick={toggleVoice}
+                disabled={!canChat || busy}
+                title={listening ? 'Detener dictado' : 'Dictar por voz'}
+                className={`p-1 rounded-md shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
+                  listening
+                    ? 'bg-rose-600 text-white animate-pulse cursor-pointer'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-sky-400 cursor-pointer'
+                }`}
+              >
+                {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                onClick={() => handleSend()}
+                disabled={!canChat || busy || !input.trim()}
+                className="px-2.5 py-1 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white text-xs font-medium inline-flex items-center cursor-pointer disabled:cursor-not-allowed shrink-0"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

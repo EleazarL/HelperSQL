@@ -4,7 +4,15 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
-## v1.3 — Responsive total en todos los apartados y Tamaño de letra en Chat
+## v1.3.10 — Bloqueo limpio del chat sin API Key de IA
+
+### Correcciones
+- **Chat deshabilitado mientras no haya API Key configurada:** bloquea la caja de escritura, el envío, el dictado por voz y las sugerencias cuando falta la API Key de IA, evitando mensajes de error innecesarios o estados inconsistentes en la sesión.
+- **Acceso directo en 1 clic:** muestra un aviso claro con el botón **Configurar IA en la nube**, manteniendo habilitados el **Esquema Real**, el **Diagrama ER** y el **Recetario SQL**.
+
+---
+
+## v1.3.9 — Responsive total en todos los apartados y Tamaño de letra en Chat
 
 ### Novedades
 - **Actualizaciones y Notas Release 100% responsive:** se eliminó el límite de ancho fijo; ahora aprovecha todo el ancho en pantallas grandes con un grid adaptable (`1 → 2 → 3` columnas) y un botón principal mucho más llamativo de **Buscar actualizaciones** (y **Actualizar y reiniciar**).
