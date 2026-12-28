@@ -1,0 +1,170 @@
+import { app, safeStorage } from 'electron';
+import fs from 'fs';
+import path from 'path';
+import { AppSettings, AuditEntry, FavoriteQuery, SqlConnectionConfig } from './types';
+
+interface WindowBounds {
+  x?: number;
+  y?: number;
+  width: number;
+  height: number;
+}
+
+const DEFAULT_SETTINGS: AppSettings = {
+  connections: [],
+  activeConnectionId: null,
+  ai: {
+    provider: 'openai',
+    apiKey: '',
+    model: 'gpt-4o-mini',
+    azureEndpoint: '',
+    azureDeployment: '',
+    azureApiVersion: '2024-06-01'
+  },
+  skillLevel: 'principiante',
+  globalShortcut: 'CommandOrControl+Shift+Space',
+  alwaysOnTop: true,
+  maxRows: 300,
+  queryTimeoutSec: 30,
+  learnedKeywords: [],
+  favorites: [],
+  auditLog: []
+};
+
+function encryptSecret(plain: string): string {
+  if (!plain) return '';
+  try {
+    if (safeStorage.isEncryptionAvailable()) {
+      return 'enc:' + safeStorage.encryptString(plain).toString('base64');
+    }
+  } catch {
+    // Fallback if OS keyring unavailable in headless test
+  }
+  return 'b64:' + Buffer.from(plain, 'utf8').toString('base64');
+}
+
+function decryptSecret(stored: string | undefined): string {
+  if (!stored) return '';
+  try {
+    if (stored.startsWith('enc:') && safeStorage.isEncryptionAvailable()) {
+      return safeStorage.decryptString(Buffer.from(stored.slice(4), 'base64'));
+    }
+    if (stored.startsWith('b64:')) {
+      return Buffer.from(stored.slice(4), 'base64').toString('utf8');
+    }
+  } catch {
+    return '';
+  }
+  return stored;
+}
+
+export class StoreService {
+  private settingsPath: string;
+  private boundsPath: string;
+
+  constructor() {
+    const dir = app.getPath('userData');
+    fs.mkdirSync(dir, { recursive: true });
+    this.settingsPath = path.join(dir, 'settings.json');
+    this.boundsPath = path.join(dir, 'window-bounds.json');
+  }
+
+  loadSettings(): AppSettings {
+    try {
+      if (!fs.existsSync(this.settingsPath)) {
+        return structuredClone(DEFAULT_SETTINGS);
+      }
+      const raw = JSON.parse(fs.readFileSync(this.settingsPath, 'utf8')) as Partial<AppSettings>;
+      const merged: AppSettings = {
+        ...structuredClone(DEFAULT_SETTINGS),
+        ...raw,
+        ai: {
+          ...DEFAULT_SETTINGS.ai,
+          ...(raw.ai || {}),
+          apiKey: decryptSecret(raw.ai?.apiKey)
+        },
+        connections: (raw.connections || []).map((c: SqlConnectionConfig) => ({
+          ...c,
+          password: decryptSecret(c.password)
+        }))
+      };
+      return merged;
+    } catch {
+      return structuredClone(DEFAULT_SETTINGS);
+    }
+  }
+
+  saveSettings(settings: AppSettings): void {
+    const toDisk: AppSettings = {
+      ...settings,
+      ai: {
+        ...settings.ai,
+        apiKey: encryptSecret(settings.ai.apiKey || '')
+      },
+      connections: settings.connections.map((c) => ({
+        ...c,
+        password: encryptSecret(c.password || '')
+      })),
+      auditLog: (settings.auditLog || []).slice(0, 200)
+    };
+    fs.writeFileSync(this.settingsPath, JSON.stringify(toDisk, null, 2), 'utf8');
+  }
+
+  addAuditEntry(entry: Omit<AuditEntry, 'id' | 'timestamp'>): AppSettings {
+    const settings = this.loadSettings();
+    settings.auditLog.unshift({
+      ...entry,
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString()
+    });
+    settings.auditLog = settings.auditLog.slice(0, 200);
+    this.saveSettings(settings);
+    return settings;
+  }
+
+  toggleFavorite(fav: Omit<FavoriteQuery, 'id' | 'savedAt'>): AppSettings {
+    const settings = this.loadSettings();
+    const existingIdx = settings.favorites.findIndex((f) => f.sql.trim() === fav.sql.trim());
+    if (existingIdx >= 0) {
+      settings.favorites.splice(existingIdx, 1);
+    } else {
+      settings.favorites.unshift({
+        ...fav,
+        id: `fav-${Date.now()}`,
+        savedAt: new Date().toISOString()
+      });
+    }
+    this.saveSettings(settings);
+    return settings;
+  }
+
+  markKeywordLearned(keyword: string): AppSettings {
+    const settings = this.loadSettings();
+    const norm = keyword.trim().toUpperCase();
+    if (norm && !settings.learnedKeywords.includes(norm)) {
+      settings.learnedKeywords.push(norm);
+      this.saveSettings(settings);
+    }
+    return settings;
+  }
+
+  loadWindowBounds(): WindowBounds {
+    try {
+      if (fs.existsSync(this.boundsPath)) {
+        const parsed = JSON.parse(fs.readFileSync(this.boundsPath, 'utf8')) as WindowBounds;
+        if (parsed.width >= 420 && parsed.height >= 480) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return { width: 820, height: 640 };
+  }
+
+  saveWindowBounds(bounds: WindowBounds): void {
+    try {
+      fs.writeFileSync(this.boundsPath, JSON.stringify(bounds), 'utf8');
+    } catch {
+      // ignore
+    }
+  }
+}

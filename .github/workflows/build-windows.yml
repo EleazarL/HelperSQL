@@ -1,0 +1,63 @@
+name: Build Windows Installer (.exe)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build Electron + React and package Windows .exe
+        run: npm run dist:win
+
+      - name: List generated Windows installers
+        shell: pwsh
+        run: Get-ChildItem -Path release -Filter *.exe | Select-Object Name, Length
+
+      - name: Upload Windows .exe installers as Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SQL-Copilot-Windows-Installers
+          path: |
+            release/*.exe
+            !release/*blockmap
+          if-no-files-found: error
+
+      - name: Publish GitHub Release with .exe installers
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v1.0.0"
+          $files = Get-ChildItem -Path release -Filter *.exe | ForEach-Object { $_.FullName }
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $files --clobber
+          } else {
+            gh release create $tag $files --title "SQL Copilot v1.0.0 (Windows .exe)" --notes "Instalador nativo de Windows (.exe NSIS) y versión portable de SQL Copilot para SQL Server (solo lectura estricta)."
+          }
