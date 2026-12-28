@@ -46,7 +46,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   return (
     <header className="app-drag h-10 bg-rail border-b border-line-subtle pl-2.5 pr-0 flex items-center justify-between gap-2 select-none shrink-0">
       {/* Left: Brand Identity + Technical Session Breadcrumb */}
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex-1 flex items-center gap-1.5 sm:gap-2 min-w-0 overflow-hidden">
         <div className="flex items-center gap-1.5 shrink-0">
           <BrandMark className="w-5 h-5 shrink-0" />
           <span className="font-semibold text-xs sm:text-[13px] text-ink-primary tracking-tight whitespace-nowrap">
@@ -63,7 +63,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               ? `Sesión activa: ${activeSession.title}${schema ? ` (${schema.engine === 'sqlite' ? 'SQLite' : 'SQL Server'})` : ''}`
               : 'Abrir nueva sesión de BD'
           }
-          className="app-no-drag inline-flex items-center gap-1.5 bg-code border border-line-subtle hover:border-copper-500/70 rounded-md px-2 py-0.5 text-[11px] text-ink-primary max-w-[140px] sm:max-w-[240px] whitespace-nowrap cursor-pointer transition-colors"
+          className="app-no-drag inline-flex items-center gap-1.5 bg-code border border-line-subtle hover:border-copper-500/70 rounded-md px-2 py-0.5 text-[11px] text-ink-primary min-w-0 max-w-full sm:max-w-[240px] whitespace-nowrap cursor-pointer transition-colors overflow-hidden"
         >
           <span
             className={`w-1.5 h-1.5 rounded-full shrink-0 ${

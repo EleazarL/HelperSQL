@@ -57,7 +57,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Compute version and build mode (Release vs Preview)
+      - name: Compute version and build mode (Release vs Beta)
         shell: pwsh
         run: |
           $pkg = Get-Content package.json | ConvertFrom-Json
@@ -67,22 +67,29 @@ jobs:
           if ($isProd) {
             $ver = "$($parts[0]).$($parts[1]).${{ github.run_number }}"
             echo "BUILD_MODE=release" >> $env:GITHUB_ENV
+            echo "RELEASE_TAG=v$ver" >> $env:GITHUB_ENV
           } else {
-            $ver = "$($parts[0]).$($parts[1]).0-preview.${{ github.run_number }}"
-            echo "BUILD_MODE=preview" >> $env:GITHUB_ENV
+            $ver = "$($parts[0]).$($parts[1]).0-beta.${{ github.run_number }}"
+            echo "BUILD_MODE=beta" >> $env:GITHUB_ENV
+            echo "RELEASE_TAG=v$($parts[0]).$($parts[1]).0-beta" >> $env:GITHUB_ENV
           }
 
           npm version $ver --no-git-tag-version --allow-same-version
           echo "RELEASE_VERSION=$ver" >> $env:GITHUB_ENV
-          echo "RELEASE_TAG=v$ver" >> $env:GITHUB_ENV
 
       - name: Build full Windows installers (NSIS + Portable)
         if: env.BUILD_MODE == 'release'
         run: npm run dist:win
 
-      - name: Build Windows Preview Portable (.exe)
-        if: env.BUILD_MODE == 'preview'
-        run: npm run build && npx electron-builder --win portable --x64 --publish never
+      - name: Build Windows HelperSQL-Beta Portable (.exe)
+        if: env.BUILD_MODE == 'beta'
+        shell: pwsh
+        run: |
+          npm run build
+          npx electron-builder --win portable --x64 --publish never
+          $portable = Get-ChildItem -Path release -Filter *Portable*.exe | Select-Object -First 1
+          if (-not $portable) { throw "Portable .exe not found in release/" }
+          Copy-Item -Path $portable.FullName -Destination "release/HelperSQL-Beta-Portable.exe" -Force
 
       - name: List generated Windows binaries
         shell: pwsh
@@ -98,16 +105,61 @@ jobs:
             !release/*blockmap
           if-no-files-found: error
 
-      - name: Upload Windows Portable Preview Artifact (Isolated Branch)
-        if: env.BUILD_MODE == 'preview'
+      - name: Upload Windows HelperSQL-Beta Portable Artifact
+        if: env.BUILD_MODE == 'beta'
         uses: actions/upload-artifact@v4
         with:
-          name: HelperSQL-Preview-${{ env.RELEASE_VERSION }}
+          name: HelperSQL-Beta-${{ env.RELEASE_VERSION }}
           retention-days: 14
           path: |
-            release/*.exe
-            !release/*blockmap
+            release/HelperSQL-Beta-Portable.exe
           if-no-files-found: error
+
+      - name: Publish Community Pre-release (HelperSQL-Beta — never overwrites Stable Latest)
+        if: env.BUILD_MODE == 'beta' && github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $ver = $env:RELEASE_VERSION
+          $title = "HelperSQL-Beta ($ver) — Rediseño Visual SQL Workbench"
+          $betaFile = "release/HelperSQL-Beta-Portable.exe"
+
+          $notesBody = @(
+            "## HelperSQL-Beta ($ver) — Vista Previa para la Comunidad"
+            ''
+            '> **Canal Beta aislado:** esta versión preliminar se compila desde la rama `design/visual-refresh-v1.4` y **no afecta la versión Estable** publicada en `main`.'
+            ''
+            '### ¿Qué cambia en esta Beta? (Refactor 100% Visual)'
+            '- **Nueva identidad Graphite & Copper SQL Workbench:** grafito carbono neutro, acento Ámbar Cobre técnico y Esmeralda semántico para `SOLO LECTURA`.'
+            '- **Adiós diseño genérico de IA:** sin burbujas de chat, sin gradientes neón ni destellos `Sparkles`; nuevo isotipo geométrico propio e icono nativo de Windows.'
+            '- **Tipografía empaquetada offline:** `IBM Plex Sans` (UI) + `JetBrains Mono` (SQL, esquemas y números tabulares).'
+            '- **Consola SQL + Editor con numeración de líneas + Data Grid tabular:** cabecera fija, columna `#`, chips `NULL` y números alineados.'
+            '- **Explorador estilo TablePlus y Diagrama ER técnico:** lienzo punteado, aristas Bézier Cobre/Esmeralda y responsividad completa `320px → 1920px+`.'
+            '- **0 cambios de lógica:** seguridad `SELECT-only`, sesiones guardadas y cifrado Windows DPAPI 100% intactos.'
+            ''
+            '---'
+            ''
+            '### Descargar y abrir en 1 solo comando (Windows PowerShell)'
+            '```powershell'
+            "iwr `"https://github.com/EleazarL/HelperSQL/releases/download/$tag/HelperSQL-Beta-Portable.exe`" -OutFile `"`$env:USERPROFILE\Downloads\HelperSQL-Beta.exe`"; Start-Process `"`$env:USERPROFILE\Downloads\HelperSQL-Beta.exe`""
+            '```'
+            ''
+            '### Descarga directa'
+            '- **Versión Portable Beta:** `HelperSQL-Beta-Portable.exe` (no instala nada y convive sin sobrescribir tu HelperSQL Estable).'
+          ) -join "`n"
+
+          $notesFile = "release/BETA_NOTES.md"
+          Set-Content -Path $notesFile -Value $notesBody -Encoding UTF8
+
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $tag --title $title --notes-file $notesFile --prerelease --latest=false
+            gh release upload $tag $betaFile --clobber
+          } else {
+            gh release create $tag $betaFile --target ${{ github.sha }} --title $title --notes-file $notesFile --prerelease --latest=false
+          }
 
       - name: Publish Latest GitHub Release (auto-detected by HelperSQL app)
         if: env.BUILD_MODE == 'release' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
@@ -119,7 +171,7 @@ jobs:
           $ver = $env:RELEASE_VERSION
           $title = "HelperSQL v$ver (Windows .exe)"
 
-          $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $tag } | Select-Object -First 1)
+          $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $tag -and $_ -notmatch 'beta|preview' } | Select-Object -First 1)
           if ($prevTag) {
             $commits = git log "$prevTag..HEAD" --no-merges --pretty=format:"- %s (%h)"
           } else {
