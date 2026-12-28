@@ -6,7 +6,6 @@ import {
   FileText,
   Loader2,
   RefreshCw,
-  Sparkles,
   Tag
 } from 'lucide-react';
 import { ReleaseNoteEntry, UpdateCheckResult } from '../types';
@@ -34,28 +33,28 @@ function formatReleaseDate(iso: string): string {
 
 function renderReleaseLines(body: string): React.ReactNode {
   if (!body.trim()) {
-    return <p className="text-slate-500 italic">Sin notas detalladas en esta versión.</p>;
+    return <p className="text-ink-muted italic">Sin notas detalladas en esta versión.</p>;
   }
   const lines = body.split(/\r?\n/);
   return (
-    <div className="space-y-1 text-slate-300 leading-relaxed">
+    <div className="space-y-1 text-ink-secondary leading-relaxed">
       {lines.map((raw, idx) => {
         const line = raw.trim();
         if (!line || line === '---') {
           return line === '---' ? (
-            <hr key={idx} className="border-slate-800 my-1.5" />
+            <hr key={idx} className="border-line-subtle my-1.5" />
           ) : null;
         }
         if (line.startsWith('### ')) {
           return (
-            <div key={idx} className="font-semibold text-sky-300 pt-1">
+            <div key={idx} className="font-semibold text-copper-300 pt-1">
               {line.slice(4)}
             </div>
           );
         }
         if (line.startsWith('## ')) {
           return (
-            <div key={idx} className="font-semibold text-slate-100 pt-0.5">
+            <div key={idx} className="font-semibold text-ink-primary pt-0.5">
               {line.slice(3)}
             </div>
           );
@@ -64,8 +63,8 @@ function renderReleaseLines(body: string): React.ReactNode {
           const content = line.slice(2).replace(/\*\*(.+?)\*\*/g, '$1').replace(/`(.+?)`/g, '$1');
           return (
             <div key={idx} className="flex items-start gap-1.5 pl-1">
-              <span className="text-sky-400 mt-0.5 shrink-0">•</span>
-              <span className="break-words">{content}</span>
+              <span className="text-copper-400 font-mono mt-0.5 shrink-0">›</span>
+              <span className="break-words text-ink-primary/90">{content}</span>
             </div>
           );
         }
@@ -77,7 +76,7 @@ function renderReleaseLines(body: string): React.ReactNode {
           return (
             <div
               key={idx}
-              className="text-[11px] text-slate-400 border-l-2 border-slate-700 pl-2 my-1 break-words"
+              className="text-[11px] text-ink-muted border-l-2 border-line-strong pl-2 my-1 break-words"
             >
               {content}
             </div>
@@ -168,18 +167,27 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
     }
   };
 
+  const isRunningBeta = /beta|preview/i.test(appVersion);
+
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-slate-950 text-xs">
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-canvas text-xs">
       {/* Compact Header */}
-      <div className="px-3 sm:px-4 py-2.5 bg-slate-900/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div className="px-3 sm:px-4 py-2.5 bg-rail/80 border-b border-line-subtle flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Bell className="w-4 h-4 text-sky-400 shrink-0" />
+          <Bell className="w-4 h-4 text-copper-400 shrink-0" />
           <div className="min-w-0">
-            <h2 className="font-semibold text-sm text-slate-100 truncate">
-              Actualizaciones y Notas Release
-            </h2>
-            <p className="text-[11px] text-slate-400 truncate">
-              Notificaciones en segundo plano cada 10 min · versión instalada v{appVersion}
+            <div className="flex items-center gap-2">
+              <h2 className="font-semibold text-sm text-ink-primary truncate">
+                Actualizaciones y Notas Release
+              </h2>
+              {isRunningBeta && (
+                <span className="px-1.5 py-0.5 rounded bg-copper-500/15 border border-copper-500/45 text-copper-300 font-mono text-[10px] font-semibold uppercase">
+                  Beta
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] font-mono text-ink-secondary truncate">
+              Revisión automática cada 10 min · instalada v{appVersion}
             </p>
           </div>
         </div>
@@ -189,48 +197,50 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
       <div className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-5 space-y-5">
         {/* Hero Update Banner (100% fluid width) */}
         <div
-          className={`w-full rounded-2xl border p-4 sm:p-5 space-y-4 transition-colors ${
+          className={`w-full rounded-lg border p-4 sm:p-5 space-y-4 transition-colors ${
             updateInfo?.hasUpdate
-              ? 'bg-gradient-to-br from-emerald-950/50 via-slate-900 to-slate-900 border-emerald-500/50'
-              : 'bg-gradient-to-br from-sky-950/35 via-slate-900 to-slate-900 border-slate-800'
+              ? 'bg-panel border-jade-500/50 border-l-4 border-l-jade-500'
+              : 'bg-panel border-line-subtle border-l-4 border-l-copper-500'
           }`}
         >
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start gap-3 min-w-0">
               <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 border ${
                   updateInfo?.hasUpdate
-                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                    : 'bg-sky-500/15 border-sky-400/30 text-sky-300'
+                    ? 'bg-jade-500/15 border-jade-500/40 text-jade-400'
+                    : 'bg-copper-500/15 border-copper-500/35 text-copper-400'
                 }`}
               >
                 {updateInfo?.hasUpdate ? (
-                  <Sparkles className="w-5 h-5" />
+                  <ArrowDownCircle className="w-5 h-5" />
                 ) : (
                   <CheckCircle2 className="w-5 h-5" />
                 )}
               </div>
-              <div className="min-w-0 space-y-1">
+              <div className="min-w-0 space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-semibold text-sm sm:text-base text-slate-100">
+                  <h3 className="font-semibold text-sm sm:text-base text-ink-primary">
                     {updateInfo?.hasUpdate
-                      ? `¡Nueva versión v${updateInfo.latestVersion} disponible!`
+                      ? `Nueva versión v${updateInfo.latestVersion} disponible`
+                      : isRunningBeta
+                      ? 'Ejecutando canal HelperSQL-Beta'
                       : 'HelperSQL está actualizado'}
                   </h3>
                   {updateInfo?.hasUpdate && (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[11px] font-semibold">
+                    <span className="px-2 py-0.5 rounded bg-jade-500/15 border border-jade-500/45 text-jade-300 font-mono text-[10px] font-semibold uppercase">
                       Lista para instalar
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-slate-400">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-950/80 border border-slate-800">
-                    Instalada: <strong className="font-mono text-sky-400">v{appVersion}</strong>
+                <div className="flex flex-wrap items-center gap-2 text-ink-secondary">
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-code border border-line-subtle">
+                    Instalada: <strong className="font-mono text-copper-400">v{appVersion}</strong>
                   </span>
                   {updateInfo && !updateInfo.error && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-950/80 border border-slate-800">
-                      Última en GitHub:{' '}
-                      <strong className="font-mono text-slate-100">
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-code border border-line-subtle">
+                      Estable en GitHub:{' '}
+                      <strong className="font-mono text-ink-primary">
                         v{updateInfo.latestVersion}
                       </strong>
                     </span>
@@ -239,12 +249,12 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
               </div>
             </div>
 
-            {/* Prominent Primary CTA Buttons */}
+            {/* High-Contrast Prominent Primary CTA Buttons */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
               <button
                 onClick={handleCheckUpdateClick}
                 disabled={checkingUpd || downloadingUpd}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 disabled:opacity-50 text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-sky-500/25 transition-all cursor-pointer"
+                className="px-4 py-2.5 rounded-md bg-copper-500 hover:bg-copper-400 disabled:opacity-50 text-canvas font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-copper-500/20 transition-all cursor-pointer"
               >
                 <RefreshCw className={`w-4 h-4 ${checkingUpd ? 'animate-spin' : ''}`} />
                 {checkingUpd ? 'Buscando actualizaciones...' : 'Buscar actualizaciones'}
@@ -254,7 +264,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
                 <button
                   onClick={handleInstallUpdateClick}
                   disabled={downloadingUpd}
-                  className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
+                  className="px-4 py-2.5 rounded-md bg-jade-500 hover:bg-jade-400 disabled:opacity-50 text-canvas font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-jade-500/20 transition-all cursor-pointer"
                 >
                   {downloadingUpd ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -270,31 +280,31 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
           </div>
 
           {updStatusMsg && (
-            <div className="px-3 py-2 rounded-lg bg-slate-950/90 border border-slate-800 text-sky-300 font-medium">
+            <div className="px-3 py-2 rounded-md bg-code border border-line-subtle text-copper-300 font-mono text-[11px]">
               {updStatusMsg}
             </div>
           )}
 
           {downloadingUpd && (
             <div className="space-y-1">
-              <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div className="w-full h-2 rounded bg-code border border-line-subtle overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all"
+                  className="h-full bg-jade-500 transition-all"
                   style={{ width: `${downloadPct}%` }}
                 />
               </div>
-              <div className="text-right text-slate-300 font-mono">{downloadPct}%</div>
+              <div className="text-right text-ink-primary font-mono tabular-nums">{downloadPct}%</div>
             </div>
           )}
 
           {/* Auto-Update Switch Row */}
-          <div className="pt-3 border-t border-slate-800/90 flex items-center justify-between gap-4">
+          <div className="pt-3 border-t border-line-subtle flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <div className="font-medium text-slate-100">Mantener actualizado automáticamente</div>
-              <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
-                Si está activo, HelperSQL descargará e instalará nuevas versiones silenciosamente en
-                segundo plano y se reiniciará solo. Si está apagado, únicamente te avisará en la
-                campanita.
+              <div className="font-medium text-ink-primary">Mantener actualizado automáticamente</div>
+              <p className="text-[11px] text-ink-secondary leading-relaxed mt-0.5">
+                Si está activo, HelperSQL descargará e instalará nuevas versiones estables
+                silenciosamente en segundo plano y se reiniciará solo. Si está apagado, únicamente
+                te avisará en la campanita.
               </p>
             </div>
             <button
@@ -303,11 +313,11 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
               aria-checked={autoUpdate}
               onClick={() => onToggleAutoUpdate(!autoUpdate)}
               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                autoUpdate ? 'bg-emerald-500' : 'bg-slate-700'
+                autoUpdate ? 'bg-jade-500' : 'bg-line-strong'
               }`}
             >
               <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                className={`inline-block h-4 w-4 transform rounded-full bg-ink-primary shadow transition-transform ${
                   autoUpdate ? 'translate-x-[22px]' : 'translate-x-1'
                 }`}
               />
@@ -318,14 +328,14 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
         {/* Dedicated Release Notes Section (Full-Width Responsive Multi-Column Grid) */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 font-semibold text-sm text-slate-100">
-              <FileText className="w-4 h-4 text-sky-400" />
-              Notas de Release ({releases.length})
+            <div className="flex items-center gap-2 font-semibold text-sm text-ink-primary">
+              <FileText className="w-4 h-4 text-copper-400" />
+              Notas de Release <span className="font-mono text-ink-muted">({releases.length})</span>
             </div>
             <button
               onClick={loadReleaseNotes}
               disabled={loadingReleases}
-              className="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 hover:border-sky-500/50 text-slate-300 hover:text-sky-300 inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-2.5 py-1 rounded-md bg-elevated border border-line-subtle hover:border-copper-500/50 text-ink-secondary hover:text-ink-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <RefreshCw className={`w-3 h-3 ${loadingReleases ? 'animate-spin' : ''}`} />
               Recargar notas
@@ -333,20 +343,20 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
           </div>
 
           {loadingReleases && releases.length === 0 && (
-            <div className="p-6 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center gap-2 text-slate-400">
-              <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+            <div className="p-6 rounded-lg bg-panel border border-line-subtle flex items-center justify-center gap-2 text-ink-secondary">
+              <Loader2 className="w-4 h-4 animate-spin text-copper-400" />
               Cargando notas de versiones desde GitHub...
             </div>
           )}
 
           {releasesError && (
-            <div className="p-3.5 rounded-xl bg-rose-950/30 border border-rose-500/30 text-rose-300">
+            <div className="p-3.5 rounded-lg bg-rose-950/30 border border-rose-500/35 text-rose-300 font-mono text-[11px]">
               No se pudieron cargar las notas de Release: {releasesError}
             </div>
           )}
 
           {!loadingReleases && !releasesError && releases.length === 0 && (
-            <div className="p-6 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 text-center">
+            <div className="p-6 rounded-lg bg-panel border border-line-subtle text-ink-secondary text-center">
               No hay notas de Release publicadas todavía.
             </div>
           )}
@@ -354,40 +364,47 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3 items-start">
             {releases.map((rel) => {
               const isInstalled = rel.version === appVersion;
+              const isBetaRel = /beta|preview/i.test(rel.tagName);
               return (
                 <article
                   key={rel.tagName}
-                  className={`p-3.5 sm:p-4 rounded-xl bg-slate-900 border space-y-2.5 h-full flex flex-col ${
-                    rel.isLatest
-                      ? 'border-sky-500/50 shadow-md shadow-sky-950/40'
-                      : 'border-slate-800'
+                  className={`p-4 rounded-lg bg-panel border space-y-2.5 h-full flex flex-col ${
+                    isBetaRel
+                      ? 'border-copper-500/50'
+                      : rel.isLatest
+                      ? 'border-jade-500/45'
+                      : 'border-line-subtle'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-line-subtle">
                     <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/40 text-sky-300 font-mono font-semibold text-[11px]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-code border border-line-strong text-copper-400 font-mono font-semibold text-[11px]">
                         <Tag className="w-3 h-3" />
                         {rel.tagName}
                       </span>
-                      {rel.isLatest && (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold">
-                          Más reciente
+                      {isBetaRel ? (
+                        <span className="px-1.5 py-0.5 rounded bg-copper-500/15 border border-copper-500/45 text-copper-300 font-mono text-[10px] font-semibold uppercase">
+                          Beta
                         </span>
-                      )}
+                      ) : rel.isLatest ? (
+                        <span className="px-1.5 py-0.5 rounded bg-jade-500/15 border border-jade-500/40 text-jade-300 font-mono text-[10px] font-semibold uppercase">
+                          Estable
+                        </span>
+                      ) : null}
                       {isInstalled && (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200 text-[10px] font-medium">
+                        <span className="px-1.5 py-0.5 rounded bg-elevated border border-line-subtle text-ink-primary font-mono text-[10px] font-medium">
                           Instalada
                         </span>
                       )}
                     </div>
                     {rel.publishedAt && (
-                      <span className="text-[11px] text-slate-500 shrink-0">
+                      <span className="text-[11px] font-mono text-ink-muted shrink-0">
                         {formatReleaseDate(rel.publishedAt)}
                       </span>
                     )}
                   </div>
 
-                  <div className="font-semibold text-slate-100 text-xs sm:text-sm leading-snug">
+                  <div className="font-semibold text-ink-primary text-xs sm:text-sm leading-snug">
                     {rel.title}
                   </div>
                   <div className="text-[11px] sm:text-xs flex-1">{renderReleaseLines(rel.body)}</div>

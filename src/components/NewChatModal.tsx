@@ -228,36 +228,36 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg max-h-[90vh] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl flex flex-col overflow-hidden text-xs"
+        className="w-full max-w-lg max-h-[90vh] bg-panel border border-line-strong rounded-lg shadow-workbench flex flex-col overflow-hidden text-xs"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-3.5 py-2.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div className="px-4 py-3 bg-rail border-b border-line-subtle flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Database className="w-4 h-4 text-sky-400 shrink-0" />
-            <span className="font-semibold text-sm text-slate-100 truncate">
+            <Database className="w-4 h-4 text-copper-400 shrink-0" />
+            <span className="font-semibold text-sm text-ink-primary truncate">
               Nueva Sesión de Base de Datos
             </span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-100 cursor-pointer shrink-0"
+            className="p-1 rounded hover:bg-hover text-ink-muted hover:text-ink-primary cursor-pointer shrink-0 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Emergent Tabs */}
-        <div className="px-3 pt-1.5 bg-slate-950/60 border-b border-slate-800 flex gap-1 overflow-x-auto whitespace-nowrap shrink-0">
+        <div className="px-3 pt-1 bg-rail/60 border-b border-line-subtle flex gap-1 overflow-x-auto whitespace-nowrap shrink-0">
           <button
             onClick={() => {
               setTab('sqlserver');
               setError(null);
             }}
-            className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               tab === 'sqlserver'
-                ? 'border-sky-400 text-sky-300'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-copper-500 text-copper-300'
+                : 'border-transparent text-ink-secondary hover:text-ink-primary'
             }`}
           >
             <Server className="w-3.5 h-3.5" />
@@ -268,10 +268,10 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
               setTab('sqlite');
               setError(null);
             }}
-            className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               tab === 'sqlite'
-                ? 'border-emerald-400 text-emerald-300'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-jade-500 text-jade-300'
+                : 'border-transparent text-ink-secondary hover:text-ink-primary'
             }`}
           >
             <FileCode2 className="w-3.5 h-3.5" />
@@ -282,73 +282,73 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
               setTab('saved');
               setError(null);
             }}
-            className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               tab === 'saved'
-                ? 'border-sky-400 text-sky-300'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-copper-500 text-copper-300'
+                : 'border-transparent text-ink-secondary hover:text-ink-primary'
             }`}
           >
             <Bookmark className="w-3.5 h-3.5" />
-            Guardadas ({connections.length})
+            Guardadas <span className="font-mono text-[10px] opacity-80">({connections.length})</span>
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {tab === 'sqlserver' && (
             <div className="space-y-3">
-              <p className="text-slate-400 leading-relaxed">
+              <p className="text-ink-secondary leading-relaxed">
                 Configura tu servidor SQL Server una sola vez; quedará guardado y listo en tus sesiones
-                en modo solo lectura.
+                en modo <span className="font-mono text-jade-400">SOLO LECTURA</span>.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <label className="space-y-1">
-                  <span className="text-slate-400">Nombre de la sesión</span>
+                  <span className="text-ink-secondary">Nombre de la sesión</span>
                   <input
                     value={sqlForm.name}
                     onChange={(e) => setSqlForm({ ...sqlForm, name: e.target.value })}
                     placeholder="Ej. Producción Ventas"
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted focus:outline-none"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-slate-400">Base de datos *</span>
+                  <span className="text-ink-secondary">Base de datos *</span>
                   <input
                     value={sqlForm.database}
                     onChange={(e) => setSqlForm({ ...sqlForm, database: e.target.value })}
                     placeholder="Ej. VentasDB"
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted font-mono focus:outline-none"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-slate-400">Servidor (o HOST\INSTANCIA) *</span>
+                  <span className="text-ink-secondary">Servidor (o HOST\INSTANCIA) *</span>
                   <input
                     value={sqlForm.server}
                     onChange={(e) => setSqlForm({ ...sqlForm, server: e.target.value })}
                     placeholder="SRV-SQL01 o 192.168.1.10"
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted font-mono focus:outline-none"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-slate-400">Puerto</span>
+                  <span className="text-ink-secondary">Puerto</span>
                   <input
                     type="number"
                     value={sqlForm.port}
                     onChange={(e) =>
                       setSqlForm({ ...sqlForm, port: Number(e.target.value) || 1433 })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-slate-400">Autenticación</span>
+                  <span className="text-ink-secondary">Autenticación</span>
                   <select
                     value={sqlForm.authMode}
                     onChange={(e) =>
                       setSqlForm({ ...sqlForm, authMode: e.target.value as 'sql' | 'ntlm' })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary focus:outline-none"
                   >
                     <option value="sql">SQL Server</option>
                     <option value="ntlm">Windows / Dominio (NTLM)</option>
@@ -356,47 +356,47 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                 </label>
                 {sqlForm.authMode === 'ntlm' ? (
                   <label className="space-y-1">
-                    <span className="text-slate-400">Dominio Windows</span>
+                    <span className="text-ink-secondary">Dominio Windows</span>
                     <input
                       value={sqlForm.domain || ''}
                       onChange={(e) => setSqlForm({ ...sqlForm, domain: e.target.value })}
                       placeholder="EMPRESA"
-                      className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
                     />
                   </label>
                 ) : (
                   <label className="space-y-1">
-                    <span className="text-slate-400">Esquema específico (opcional)</span>
+                    <span className="text-ink-secondary">Esquema específico (opcional)</span>
                     <input
                       value={sqlSchemaFilter}
                       onChange={(e) => setSqlSchemaFilter(e.target.value)}
                       placeholder="Ej. dbo, ventas (vacío = todos)"
-                      className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
                     />
                   </label>
                 )}
                 <label className="space-y-1">
-                  <span className="text-slate-400">Usuario</span>
+                  <span className="text-ink-secondary">Usuario</span>
                   <input
                     value={sqlForm.username}
                     onChange={(e) => setSqlForm({ ...sqlForm, username: e.target.value })}
                     placeholder="helpersql_reader"
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-slate-400">Contraseña (Windows DPAPI)</span>
-                  <div className="flex items-center bg-slate-950 border border-slate-700 rounded">
+                  <span className="text-ink-secondary">Contraseña (Windows DPAPI)</span>
+                  <div className="flex items-center bg-code border border-line-strong focus-within:border-copper-500 rounded-md">
                     <input
                       type={showPass ? 'text' : 'password'}
                       value={sqlForm.password || ''}
                       onChange={(e) => setSqlForm({ ...sqlForm, password: e.target.value })}
-                      className="flex-1 px-2.5 py-1.5 bg-transparent text-slate-100 focus:outline-none min-w-0"
+                      className="flex-1 px-2.5 py-1.5 bg-transparent text-ink-primary focus:outline-none min-w-0"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPass((v) => !v)}
-                      className="px-2 text-slate-400 hover:text-slate-200 cursor-pointer"
+                      className="px-2 text-ink-muted hover:text-ink-primary cursor-pointer"
                     >
                       {showPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
@@ -405,23 +405,23 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-3">
-                <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-ink-secondary cursor-pointer">
                   <input
                     type="checkbox"
                     checked={sqlForm.encrypt}
                     onChange={(e) => setSqlForm({ ...sqlForm, encrypt: e.target.checked })}
-                    className="accent-sky-500"
+                    className="accent-copper-500"
                   />
                   Cifrar TLS
                 </label>
-                <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-ink-secondary cursor-pointer">
                   <input
                     type="checkbox"
                     checked={sqlForm.trustServerCertificate}
                     onChange={(e) =>
                       setSqlForm({ ...sqlForm, trustServerCertificate: e.target.checked })
                     }
-                    className="accent-sky-500"
+                    className="accent-copper-500"
                   />
                   Confiar en certificado interno
                 </label>
@@ -429,9 +429,9 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
 
               {sqlMsg && (
                 <div
-                  className={`p-2.5 rounded-lg border ${
+                  className={`p-2.5 rounded-md border ${
                     sqlMsg.ok
-                      ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+                      ? 'bg-jade-500/10 border-jade-500/40 text-jade-300'
                       : 'bg-rose-500/10 border-rose-500/40 text-rose-300'
                   }`}
                 >
@@ -443,15 +443,15 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                 <button
                   onClick={handleTestSqlServer}
                   disabled={testingSql || busy}
-                  className="px-3 py-2 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  {testingSql && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {testingSql && <Loader2 className="w-3.5 h-3.5 animate-spin text-copper-400" />}
                   Probar conexión
                 </button>
                 <button
                   onClick={handleSaveAndOpenSqlServer}
                   disabled={busy}
-                  className="flex-1 py-2 px-3 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2 px-3 rounded-md bg-copper-500 hover:bg-copper-400 disabled:opacity-50 text-canvas font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   {busy ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -466,7 +466,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
 
           {tab === 'sqlite' && (
             <div className="space-y-3">
-              <p className="text-slate-400 leading-relaxed">
+              <p className="text-ink-secondary leading-relaxed">
                 Abre uno o varios archivos SQLite en memoria (solo lectura, sin modificar tus archivos
                 locales) para crear sesiones permanentes.
               </p>
@@ -474,30 +474,30 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                 <button
                   onClick={handlePickFile}
                   disabled={busy}
-                  className="p-3 rounded-lg bg-slate-950 border border-slate-700 hover:border-sky-500 text-left space-y-1 cursor-pointer"
+                  className="p-3.5 rounded-lg bg-code border border-line-strong hover:border-copper-500/70 text-left space-y-1 cursor-pointer transition-colors"
                 >
-                  <div className="flex items-center gap-1.5 text-sky-400 font-medium">
+                  <div className="flex items-center gap-1.5 text-copper-400 font-semibold">
                     <FileCode2 className="w-4 h-4" />
                     Abrir archivo SQLite
                   </div>
-                  <div className="text-[11px] text-slate-400">.db / .sqlite / .sqlite3</div>
+                  <div className="text-[11px] font-mono text-ink-muted">.db / .sqlite / .sqlite3</div>
                 </button>
                 <button
                   onClick={handlePickFolder}
                   disabled={busy}
-                  className="p-3 rounded-lg bg-slate-950 border border-slate-700 hover:border-emerald-500 text-left space-y-1 cursor-pointer"
+                  className="p-3.5 rounded-lg bg-code border border-line-strong hover:border-jade-500/70 text-left space-y-1 cursor-pointer transition-colors"
                 >
-                  <div className="flex items-center gap-1.5 text-emerald-400 font-medium">
+                  <div className="flex items-center gap-1.5 text-jade-400 font-semibold">
                     <FolderOpen className="w-4 h-4" />
                     Abrir carpeta
                   </div>
-                  <div className="text-[11px] text-slate-400">Escanear varias BDs SQLite</div>
+                  <div className="text-[11px] text-ink-muted">Escanear varias BDs SQLite</div>
                 </button>
               </div>
 
               {folderFiles.length > 0 && (
-                <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
-                  <div className="text-slate-300 font-medium truncate" title={folderPath || ''}>
+                <div className="p-3 rounded-lg bg-code border border-line-subtle space-y-2">
+                  <div className="text-ink-primary font-mono text-[11px] truncate" title={folderPath || ''}>
                     Carpeta: {folderPath} ({folderFiles.length} encontradas)
                   </div>
                   <div className="max-h-36 overflow-y-auto space-y-1">
@@ -506,7 +506,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                       return (
                         <label
                           key={f.filePath}
-                          className="flex items-center gap-2 py-0.5 text-slate-200 cursor-pointer"
+                          className="flex items-center gap-2 py-0.5 text-ink-primary cursor-pointer"
                         >
                           <input
                             type="checkbox"
@@ -517,7 +517,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                               else next.delete(f.filePath);
                               setSelectedFolderPaths(next);
                             }}
-                            className="accent-sky-500"
+                            className="accent-jade-500"
                           />
                           <span className="truncate font-mono">{f.name}</span>
                         </label>
@@ -527,7 +527,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                   <button
                     onClick={handleOpenFolderSelection}
                     disabled={busy || selectedFolderPaths.size === 0}
-                    className="w-full py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-medium cursor-pointer"
+                    className="w-full py-2 rounded-md bg-jade-500 hover:bg-jade-400 disabled:opacity-40 text-canvas font-semibold cursor-pointer transition-colors"
                   >
                     Crear {selectedFolderPaths.size} sesión(es) SQLite
                   </button>
@@ -539,11 +539,11 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
           {tab === 'saved' && (
             <div className="space-y-3">
               {connections.length === 0 ? (
-                <div className="p-5 rounded-xl bg-slate-950 border border-slate-800 text-center space-y-2">
-                  <p className="text-slate-300 font-medium">Aún no tienes bases de datos guardadas.</p>
-                  <p className="text-slate-400">
-                    Conecta tu servidor en la pestaña <strong>SQL Server</strong> o abre un archivo en{' '}
-                    <strong>SQLite</strong>; se guardará automáticamente para futuros usos.
+                <div className="p-5 rounded-lg bg-code border border-line-subtle text-center space-y-2">
+                  <p className="text-ink-primary font-medium">Aún no tienes bases de datos guardadas.</p>
+                  <p className="text-ink-secondary">
+                    Conecta tu servidor en la pestaña <strong className="text-ink-primary">SQL Server</strong> o abre un archivo en{' '}
+                    <strong className="text-ink-primary">SQLite</strong>; se guardará automáticamente para futuros usos.
                   </p>
                 </div>
               ) : (
@@ -558,22 +558,22 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                             setSelectedConnId(c.id);
                             setSavedSchemaFilter('');
                           }}
-                          className={`px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                          className={`px-3 py-2 rounded-md border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                             selected
-                              ? 'bg-sky-600/15 border-sky-500/60 text-sky-100'
-                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
+                              ? 'bg-copper-500/10 border-copper-500/55 text-ink-primary'
+                              : 'bg-code border-line-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
                           }`}
                         >
                           <div className="min-w-0">
                             <div className="font-medium truncate">
                               <span
                                 className={`inline-block w-2 h-2 rounded-full mr-1.5 ${
-                                  c.engine === 'sqlite' ? 'bg-emerald-400' : 'bg-sky-400'
+                                  c.engine === 'sqlite' ? 'bg-jade-500' : 'bg-copper-500'
                                 }`}
                               />
                               {c.name}
                             </div>
-                            <div className="text-[10px] text-slate-400 truncate pl-3.5">
+                            <div className="text-[10px] font-mono text-ink-muted truncate pl-3.5 mt-0.5">
                               {c.engine === 'sqlite'
                                 ? c.filePath || c.database
                                 : `${c.server} · ${c.database}`}
@@ -589,7 +589,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                                   setTab('sqlserver');
                                 }}
                                 title="Editar conexión"
-                                className="p-1 rounded text-slate-400 hover:text-sky-300 hover:bg-slate-800 cursor-pointer"
+                                className="p-1 rounded text-ink-muted hover:text-copper-300 hover:bg-hover cursor-pointer transition-colors"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
@@ -604,7 +604,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                                 }
                               }}
                               title="Eliminar conexión guardada"
-                              className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-slate-800 cursor-pointer"
+                              className="p-1 rounded text-ink-muted hover:text-rose-400 hover:bg-hover cursor-pointer transition-colors"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -616,14 +616,14 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
 
                   {selectedConn?.engine === 'sqlserver' && (
                     <label className="block space-y-1">
-                      <span className="text-slate-400">
+                      <span className="text-ink-secondary">
                         Esquema específico (opcional — 1 sesión por esquema)
                       </span>
                       {loadedSchema && loadedSchema.schemas.length > 0 ? (
                         <select
                           value={savedSchemaFilter}
                           onChange={(e) => setSavedSchemaFilter(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                          className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
                         >
                           <option value="">
                             Todos los esquemas ({loadedSchema.schemas.length})
@@ -639,14 +639,14 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                           value={savedSchemaFilter}
                           onChange={(e) => setSavedSchemaFilter(e.target.value)}
                           placeholder="Ej. dbo, ventas, rrhh (vacío = todos)"
-                          className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                          className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
                         />
                       )}
                     </label>
                   )}
 
                   <label className="block space-y-1">
-                    <span className="text-slate-400">Nombre de la sesión (opcional)</span>
+                    <span className="text-ink-secondary">Nombre de la sesión (opcional)</span>
                     <input
                       value={savedCustomTitle}
                       onChange={(e) => setSavedCustomTitle(e.target.value)}
@@ -657,14 +657,14 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                             : selectedConn.name
                           : 'Ej. Ventas Prod'
                       }
-                      className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted focus:outline-none"
                     />
                   </label>
 
                   <button
                     onClick={handleOpenExisting}
                     disabled={busy || !selectedConnId}
-                    className="w-full py-2 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full py-2 rounded-md bg-copper-500 hover:bg-copper-400 disabled:opacity-50 text-canvas font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   >
                     {busy ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -679,7 +679,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
           )}
 
           {error && (
-            <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/40 text-rose-300">
+            <div className="p-2.5 rounded-md bg-rose-500/10 border border-rose-500/40 text-rose-300 font-mono text-[11px]">
               {error}
             </div>
           )}
