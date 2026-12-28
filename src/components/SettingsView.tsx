@@ -770,7 +770,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ) : (
                         <ArrowDownCircle className="w-4 h-4" />
                       )}
-                      Descargar e instalar v{updateInfo.latestVersion}
+                      {downloadingUpd
+                        ? `Descargando v${updateInfo.latestVersion}... (${downloadPct}%)`
+                        : `Actualizar y reiniciar a v${updateInfo.latestVersion}`}
                     </button>
                   </div>
                 )}

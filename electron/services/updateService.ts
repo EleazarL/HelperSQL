@@ -150,20 +150,24 @@ export async function downloadAndInstallUpdate(
       };
     }
 
-    // Launch NSIS Setup installer detached and quit HelperSQL so files can be replaced cleanly
-    const child = spawn(destPath, [], {
+    // Run NSIS updater silently (--updated /S --force-run):
+    // - /S skips the entire wizard UI (uses existing per-user/per-machine install path)
+    // - --updated waits cleanly for HelperSQL to exit and preserves user data
+    // - --force-run automatically relaunches HelperSQL once files are replaced
+    const child = spawn(destPath, ['--updated', '/S', '--force-run'], {
       detached: true,
-      stdio: 'ignore'
+      stdio: 'ignore',
+      windowsHide: true
     });
     child.unref();
 
     setTimeout(() => {
       app.quit();
-    }, 600);
+    }, 350);
 
     return {
       ok: true,
-      message: 'Instalador iniciado. HelperSQL se cerrará para completar la actualización.'
+      message: 'Actualizando en segundo plano... HelperSQL se reiniciará automáticamente.'
     };
   } catch (err) {
     return {
