@@ -6,9 +6,10 @@ import {
   Copy,
   Download,
   Loader2,
-  Lock,
   Play,
+  ShieldCheck,
   Star,
+  Terminal,
   Wrench
 } from 'lucide-react';
 import { SORTED_GLOSSARY_KEYS } from '../data/glossary';
@@ -52,6 +53,8 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   const [explaining, setExplaining] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
 
+  const lineCount = useMemo(() => Math.max(1, sql.split(/\r?\n/).length), [sql]);
+
   const renderedTokens = useMemo(() => {
     const parts: React.ReactNode[] = [];
     let lastIdx = 0;
@@ -71,10 +74,10 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
           type="button"
           onClick={() => onOpenKeyword(canonical)}
           title={`Clic para ver qué hace ${canonical}`}
-          className="inline-flex items-center gap-0.5 text-sky-400 font-semibold hover:bg-sky-500/20 rounded px-0.5 cursor-pointer align-baseline"
+          className="inline-flex items-center gap-0.5 text-copper-400 font-semibold hover:bg-copper-500/15 rounded px-0.5 cursor-pointer align-baseline transition-colors"
         >
           <span>{matchedText}</span>
-          <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full text-[10px] border border-sky-400/60 bg-sky-500/15 text-sky-300 leading-none">
+          <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded text-[9px] border border-copper-500/45 bg-copper-500/10 text-copper-300 leading-none">
             ?
           </span>
         </button>
@@ -152,64 +155,80 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
     await window.helperSql.saveFile(safeName, `\uFEFF${header}\n${body}`, 'Archivo CSV', 'csv');
   };
 
+  const codeFontSize = Math.max(11, fontSize - 1);
+
   return (
-    <div className="rounded-lg bg-slate-950 border border-slate-800 overflow-hidden text-xs">
-      {/* Header */}
-      <div className="px-3 py-1.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2">
-        <span className="font-medium text-slate-300 truncate">{title}</span>
-        <span className="inline-flex items-center gap-1 text-emerald-400 shrink-0">
-          <Lock className="w-3 h-3" />
+    <div className="rounded-lg bg-code border border-line-subtle overflow-hidden text-xs">
+      {/* Editor Header */}
+      <div className="px-3 py-1.5 bg-rail border-b border-line-subtle flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Terminal className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+          <span className="font-medium text-ink-primary truncate">{title}</span>
+        </div>
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-jade-500/10 border border-jade-500/25 text-jade-400 font-mono text-[10px] uppercase tracking-wider shrink-0">
+          <ShieldCheck className="w-3 h-3" />
           Solo lectura
         </span>
       </div>
 
-      {/* SQL Code */}
-      <pre
-        style={{ fontSize: `${Math.max(11, fontSize - 1)}px` }}
-        className="p-3 font-mono text-slate-200 overflow-x-auto leading-relaxed whitespace-pre"
-      >
-        {renderedTokens}
-      </pre>
+      {/* SQL Code Viewport with Line Number Gutter */}
+      <div className="flex overflow-x-auto bg-code">
+        <div
+          aria-hidden="true"
+          style={{ fontSize: `${codeFontSize}px` }}
+          className="select-none py-3 pl-2.5 pr-2.5 bg-rail/50 border-r border-line-subtle/60 text-right font-mono text-ink-muted/70 leading-relaxed tabular-nums shrink-0"
+        >
+          {Array.from({ length: lineCount }, (_, idx) => (
+            <div key={idx}>{idx + 1}</div>
+          ))}
+        </div>
+        <pre
+          style={{ fontSize: `${codeFontSize}px` }}
+          className="flex-1 p-3 font-mono text-ink-primary leading-relaxed whitespace-pre min-w-0"
+        >
+          {renderedTokens}
+        </pre>
+      </div>
 
-      {/* Action Buttons */}
-      <div className="px-2.5 py-2 bg-slate-900/70 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
+      {/* Workbench Action Toolbar */}
+      <div className="px-2.5 py-2 bg-panel border-t border-line-subtle flex flex-wrap items-center gap-1.5">
         <button
           onClick={handleRun}
           disabled={running}
-          className="px-2.5 py-1 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
+          className="px-2.5 py-1 rounded-md bg-copper-500 hover:bg-copper-400 disabled:opacity-50 text-canvas font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
         >
-          {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-          Ejecutar
+          {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+          Ejecutar SELECT
         </button>
         <button
           onClick={handleCopy}
-          className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+          className="px-2.5 py-1 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary inline-flex items-center gap-1 cursor-pointer transition-colors"
         >
-          {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-          {copied ? 'Copiado' : 'Copiar'}
+          {copied ? <Check className="w-3.5 h-3.5 text-jade-400" /> : <Copy className="w-3.5 h-3.5 text-ink-secondary" />}
+          {copied ? 'Copiado' : 'Copiar SQL'}
         </button>
         <button
           onClick={handleExplain}
           disabled={explaining}
-          className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+          className="px-2.5 py-1 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary inline-flex items-center gap-1 cursor-pointer transition-colors"
         >
           {explaining ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-copper-400" />
           ) : (
-            <BookOpen className="w-3.5 h-3.5 text-sky-400" />
+            <BookOpen className="w-3.5 h-3.5 text-copper-400" />
           )}
           Explicar
         </button>
         <button
           onClick={() => onToggleFavorite(title, sql)}
           title={isFavorite ? 'Quitar del Recetario (Mis favoritos)' : 'Guardar como receta en Mis favoritos'}
-          className={`px-2 py-1 rounded-md border inline-flex items-center gap-1 cursor-pointer ml-auto ${
+          className={`px-2 py-1 rounded-md border inline-flex items-center gap-1 cursor-pointer ml-auto transition-colors ${
             isFavorite
-              ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-              : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+              ? 'bg-copper-500/15 border-copper-500/45 text-copper-300'
+              : 'bg-elevated border-line-subtle text-ink-secondary hover:bg-hover hover:text-ink-primary'
           }`}
         >
-          <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
+          <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-copper-400 text-copper-400' : ''}`} />
           {isFavorite ? 'En Recetario' : 'A Recetario'}
         </button>
       </div>
@@ -218,12 +237,15 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
       {showSteps && (aiExplain || (initialExplanation && initialExplanation.length > 0)) && (
         <div
           style={{ fontSize: `${Math.max(12, fontSize - 1)}px` }}
-          className="px-3 py-2.5 border-t border-slate-800 bg-slate-900/50 space-y-1.5 text-slate-300"
+          className="px-3.5 py-2.5 border-t border-line-subtle bg-rail/70 space-y-1.5 text-ink-secondary"
         >
+          <div className="text-[10px] font-mono uppercase tracking-wider text-copper-400">
+            Desglose técnico
+          </div>
           {aiExplain ? (
-            <div className="whitespace-pre-wrap leading-relaxed">{aiExplain}</div>
+            <div className="whitespace-pre-wrap leading-relaxed text-ink-primary">{aiExplain}</div>
           ) : (
-            <ol className="list-decimal pl-4 space-y-1">
+            <ol className="list-decimal pl-4 space-y-1 text-ink-primary">
               {initialExplanation?.map((step, i) => (
                 <li key={i} className="leading-relaxed">
                   {step}
@@ -236,15 +258,15 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
 
       {/* Error Panel + Auto-Fix */}
       {error && (
-        <div className="p-3 border-t border-rose-500/30 bg-rose-950/30 space-y-2">
-          <div className="flex items-start gap-2 text-rose-300">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span className="leading-relaxed break-words">{error}</span>
+        <div className="p-3 border-t border-rose-500/35 bg-rose-950/30 space-y-2">
+          <div className="flex items-start gap-2 text-rose-200">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+            <span className="leading-relaxed break-words font-mono text-[11px]">{error}</span>
           </div>
           {onFixWithAi && !error.includes('Modo solo lectura estricto') && (
             <button
               onClick={() => onFixWithAi(sql, error)}
-              className="px-2.5 py-1 rounded-md bg-rose-600/80 hover:bg-rose-500 text-white font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-white font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Wrench className="w-3.5 h-3.5" />
               Corregir error con IA
@@ -253,12 +275,12 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
         </div>
       )}
 
-      {/* Live Results Table */}
+      {/* Live Tabular Data Grid */}
       {result && (
-        <div className="border-t border-slate-800 bg-slate-950">
+        <div className="border-t border-line-strong bg-code">
           {result.rows.length === 0 ? (
-            <div className="p-3 text-slate-400">
-              0 filas devueltas en {database} ({result.elapsedMs} ms).
+            <div className="p-3 font-mono text-[11px] text-ink-secondary">
+              0 filas devueltas en <span className="text-ink-primary">{database}</span> · {result.elapsedMs} ms.
             </div>
           ) : (
             <>
@@ -267,12 +289,15 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
                   style={{ fontSize: `${Math.max(12, fontSize - 1)}px` }}
                   className="w-full border-collapse"
                 >
-                  <thead className="sticky top-0 bg-slate-900">
+                  <thead className="sticky top-0 bg-panel z-10">
                     <tr>
+                      <th className="w-9 text-right px-2 py-1.5 font-mono text-[10px] font-medium text-ink-muted border-b border-r border-line-subtle select-none">
+                        #
+                      </th>
                       {result.columns.map((col) => (
                         <th
                           key={col}
-                          className="text-left px-2.5 py-1.5 font-semibold text-slate-300 border-b border-slate-800 whitespace-nowrap"
+                          className="text-left px-2.5 py-1.5 font-mono text-[11px] font-semibold text-ink-primary border-b border-line-strong whitespace-nowrap"
                         >
                           {col}
                         </th>
@@ -281,17 +306,28 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
                   </thead>
                   <tbody>
                     {result.rows.map((row, idx) => (
-                      <tr key={idx} className="border-b border-slate-900 hover:bg-slate-900/60">
+                      <tr
+                        key={idx}
+                        className="border-b border-line-subtle/50 even:bg-panel/35 hover:bg-hover/40 transition-colors"
+                      >
+                        <td className="px-2 py-1.5 text-right font-mono text-[10px] text-ink-muted border-r border-line-subtle/60 tabular-nums select-none">
+                          {idx + 1}
+                        </td>
                         {result.columns.map((col) => {
                           const val = row[col];
+                          const isNumeric = typeof val === 'number';
                           return (
                             <td
                               key={col}
-                              className="px-2.5 py-1.5 whitespace-nowrap text-slate-200 max-w-[260px] truncate"
+                              className={`px-2.5 py-1.5 whitespace-nowrap text-ink-primary max-w-[260px] truncate ${
+                                isNumeric ? 'font-mono tabular-nums text-right text-copper-300/95' : ''
+                              }`}
                               title={val === null || val === undefined ? 'NULL' : String(val)}
                             >
                               {val === null || val === undefined ? (
-                                <span className="text-slate-500 italic">NULL</span>
+                                <span className="px-1 py-px rounded bg-elevated text-ink-muted font-mono text-[10px]">
+                                  NULL
+                                </span>
                               ) : (
                                 String(val)
                               )}
@@ -303,14 +339,15 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
                   </tbody>
                 </table>
               </div>
-              <div className="px-3 py-1.5 bg-slate-900/80 border-t border-slate-800 flex items-center justify-between text-slate-400">
+              <div className="px-3 py-1.5 bg-panel border-t border-line-subtle flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-ink-secondary tabular-nums">
                 <span>
-                  {result.rowCount} fila(s) · {result.elapsedMs} ms
-                  {result.truncated ? ' (límite aplicado)' : ''}
+                  <strong className="text-ink-primary">{result.rowCount}</strong> fila(s) ·{' '}
+                  <span className="text-jade-400">{result.elapsedMs} ms</span>
+                  {result.truncated ? ' · límite aplicado' : ''}
                 </span>
                 <button
                   onClick={handleExportCsv}
-                  className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 font-medium cursor-pointer"
+                  className="inline-flex items-center gap-1 text-copper-400 hover:text-copper-300 font-medium cursor-pointer transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Exportar CSV

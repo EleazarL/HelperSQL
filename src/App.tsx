@@ -3,11 +3,12 @@ import {
   Activity,
   Bell,
   BookOpen,
-  MessageSquare,
   Network,
   Settings,
-  Table2
+  Table2,
+  TerminalSquare
 } from 'lucide-react';
+import { BrandMark } from './components/BrandMark';
 import { ChatView } from './components/ChatView';
 import { DbaView } from './components/DbaView';
 import { ErDiagramView } from './components/ErDiagramView';
@@ -131,8 +132,9 @@ export const App: React.FC = () => {
 
   if (!settings) {
     return (
-      <div className="h-screen w-screen bg-slate-950 text-slate-300 flex items-center justify-center text-xs">
-        Cargando HelperSQL...
+      <div className="h-screen w-screen bg-canvas text-ink-secondary flex flex-col items-center justify-center gap-2.5 text-xs">
+        <BrandMark className="w-7 h-7" />
+        <span className="font-mono tracking-tight">Cargando HelperSQL...</span>
       </div>
     );
   }
@@ -431,6 +433,12 @@ export const App: React.FC = () => {
     await persistSettings({ ...settings, autoUpdate: enabled });
   };
 
+  const handleToggleIncludeBetaUpdates = async (enabled: boolean) => {
+    if (!settings) return;
+    await persistSettings({ ...settings, includeBetaUpdates: enabled });
+    await checkForUpdates().catch(() => {});
+  };
+
   const handleToggleAlwaysOnTop = async () => {
     const flag = !settings.alwaysOnTop;
     await window.helperSql.windowSetAlwaysOnTop(flag);
@@ -463,7 +471,7 @@ export const App: React.FC = () => {
   };
 
   const mainNavItems: Array<{ id: AppView; label: string; icon: React.ReactNode; soon?: boolean }> = [
-    { id: 'chat', label: 'Sesiones y Chat SQL', icon: <MessageSquare className="w-4 h-4" /> },
+    { id: 'chat', label: 'Consola y Sesiones SQL', icon: <TerminalSquare className="w-4 h-4" /> },
     { id: 'schema', label: 'Esquema Real (por sesión)', icon: <Table2 className="w-4 h-4" /> },
     { id: 'diagram', label: 'Diagrama ER (por sesión)', icon: <Network className="w-4 h-4" /> },
     { id: 'learn', label: 'Recetario SQL / T-SQL (Libre)', icon: <BookOpen className="w-4 h-4" /> },
@@ -478,9 +486,10 @@ export const App: React.FC = () => {
     activeView === 'chat' || activeView === 'schema' || activeView === 'diagram';
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 border border-slate-800 overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-canvas text-ink-primary border border-line-subtle overflow-hidden">
       <TitleBar
         settings={settings}
+        appVersion={appVersion}
         activeSession={activeSession}
         schema={activeSchema}
         connecting={connecting}
@@ -493,11 +502,11 @@ export const App: React.FC = () => {
       />
 
       {connectError && (
-        <div className="px-2.5 py-1 bg-rose-950/70 border-b border-rose-500/40 text-rose-200 text-[11px] flex items-center justify-between gap-2 shrink-0">
-          <span className="truncate">{connectError}</span>
+        <div className="px-3 py-1.5 bg-rose-950/60 border-b border-rose-500/40 text-rose-200 text-[11px] flex items-center justify-between gap-2 shrink-0">
+          <span className="truncate font-mono">{connectError}</span>
           <button
             onClick={() => openNewSessionModal('saved')}
-            className="underline font-medium shrink-0 cursor-pointer"
+            className="underline font-medium text-rose-100 hover:text-white shrink-0 cursor-pointer"
           >
             Revisar conexión
           </button>
@@ -505,8 +514,8 @@ export const App: React.FC = () => {
       )}
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Left Navigation Rail (Bell Notifications + Settings pinned at bottom) */}
-        <nav className="w-10 sm:w-12 bg-slate-900 border-r border-slate-800 flex flex-col items-center py-2 gap-1.5 shrink-0">
+        {/* Left Navigation Rail — IDE Workbench Style */}
+        <nav className="w-11 sm:w-12 bg-rail border-r border-line-subtle flex flex-col items-center py-2 gap-1 shrink-0 select-none">
           {mainNavItems.map((item) => {
             const active = activeView === item.id;
             return (
@@ -514,26 +523,38 @@ export const App: React.FC = () => {
                 key={item.id}
                 onClick={() => setActiveView(item.id)}
                 title={item.label}
-                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                className={`relative w-full h-9 flex items-center justify-center cursor-pointer transition-colors ${
                   active
-                    ? 'bg-sky-600 text-white'
+                    ? 'text-copper-400'
                     : item.soon
-                    ? 'text-slate-500 hover:bg-slate-800/70 hover:text-slate-300'
-                    : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+                    ? 'text-ink-muted/70 hover:text-ink-secondary'
+                    : 'text-ink-muted hover:text-ink-primary'
                 }`}
               >
-                {item.icon}
-                {item.soon && (
-                  <span
-                    className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-400/80 border border-slate-900"
-                    title="Próximamente"
-                  />
+                {active && (
+                  <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-copper-500" />
                 )}
+                <span
+                  className={`relative w-8 h-8 rounded-md flex items-center justify-center transition-colors border ${
+                    active
+                      ? 'bg-elevated border-line-strong text-copper-300'
+                      : 'border-transparent hover:bg-hover/70'
+                  }`}
+                >
+                  {item.icon}
+                  {item.soon && (
+                    <span
+                      className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-copper-500/80 border border-rail"
+                      title="Próximamente"
+                    />
+                  )}
+                </span>
               </button>
             );
           })}
 
           <div className="flex-1" />
+          <div className="w-6 h-px bg-line-subtle my-1" />
 
           {/* Notification Bell -> Direct to Updates & Release Notes */}
           <button
@@ -545,35 +566,59 @@ export const App: React.FC = () => {
                 ? `Novedades de v${appVersion} — Ver Notas de Release`
                 : 'Notificaciones, Actualizaciones y Notas Release'
             }
-            className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+            className={`relative w-full h-9 flex items-center justify-center cursor-pointer transition-colors ${
               activeView === 'updates'
-                ? 'bg-sky-600 text-white'
+                ? 'text-copper-400'
                 : updateInfo?.hasUpdate
-                ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+                ? 'text-jade-400'
+                : 'text-ink-muted hover:text-ink-primary'
             }`}
           >
-            <Bell className="w-4 h-4" />
-            {updateInfo?.hasUpdate ? (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-bold flex items-center justify-center animate-pulse">
-                1
-              </span>
-            ) : hasUnreadRelease ? (
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-sky-400" />
-            ) : null}
+            {activeView === 'updates' && (
+              <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-copper-500" />
+            )}
+            <span
+              className={`relative w-8 h-8 rounded-md flex items-center justify-center transition-colors border ${
+                activeView === 'updates'
+                  ? 'bg-elevated border-line-strong text-copper-300'
+                  : updateInfo?.hasUpdate
+                  ? 'bg-jade-500/15 border-jade-500/35 text-jade-300 hover:bg-jade-500/25'
+                  : 'border-transparent hover:bg-hover/70'
+              }`}
+            >
+              <Bell className="w-4 h-4" />
+              {updateInfo?.hasUpdate ? (
+                <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-jade-500 text-canvas font-mono text-[9px] font-bold flex items-center justify-center">
+                  1
+                </span>
+              ) : hasUnreadRelease ? (
+                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-copper-400" />
+              ) : null}
+            </span>
           </button>
 
-          {/* Settings (IA & General) */}
+          {/* Settings (IA, Chat & General) */}
           <button
             onClick={() => handleOpenSettings(settingsTab)}
-            title="Configuración (IA y General)"
-            className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+            title="Configuración (IA, Chat y General)"
+            className={`relative w-full h-9 flex items-center justify-center cursor-pointer transition-colors ${
               activeView === 'settings'
-                ? 'bg-sky-600 text-white'
-                : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+                ? 'text-copper-400'
+                : 'text-ink-muted hover:text-ink-primary'
             }`}
           >
-            <Settings className="w-4 h-4" />
+            {activeView === 'settings' && (
+              <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-copper-500" />
+            )}
+            <span
+              className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors border ${
+                activeView === 'settings'
+                  ? 'bg-elevated border-line-strong text-copper-300'
+                  : 'border-transparent hover:bg-hover/70'
+              }`}
+            >
+              <Settings className="w-4 h-4" />
+            </span>
           </button>
         </nav>
 
@@ -645,7 +690,9 @@ export const App: React.FC = () => {
               appVersion={appVersion}
               updateInfo={updateInfo}
               autoUpdate={Boolean(settings.autoUpdate)}
+              includeBetaUpdates={Boolean(settings.includeBetaUpdates)}
               onToggleAutoUpdate={handleToggleAutoUpdate}
+              onToggleIncludeBetaUpdates={handleToggleIncludeBetaUpdates}
               onCheckForUpdates={checkForUpdates}
             />
           )}

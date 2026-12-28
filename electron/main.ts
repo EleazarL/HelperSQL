@@ -47,8 +47,14 @@ let lastUpdateCheckAt = 0;
 let autoUpdatingNow = false;
 let latestDetectedUpdate: UpdateCheckResult | null = null;
 
+const IS_BETA_BUILD = /beta|preview/i.test(app.getVersion());
+const APP_DISPLAY_NAME = IS_BETA_BUILD ? 'HelperSQL Beta' : 'HelperSQL';
+
 function getIconPath(): string {
+  const iconFile = IS_BETA_BUILD ? 'icon-beta.png' : 'icon.png';
   const candidates = [
+    path.join(__dirname, '..', 'build', iconFile),
+    path.join(process.resourcesPath || '', 'build', iconFile),
     path.join(__dirname, '..', 'build', 'icon.png'),
     path.join(process.resourcesPath || '', 'build', 'icon.png')
   ];
@@ -69,9 +75,10 @@ function createWindow(): void {
     height: bounds.height,
     minWidth: 320,
     minHeight: 360,
+    title: APP_DISPLAY_NAME,
     frame: false,
     alwaysOnTop: settings.alwaysOnTop,
-    backgroundColor: '#020617',
+    backgroundColor: '#111215',
     icon: getIconPath(),
     show: false,
     webPreferences: {
@@ -123,12 +130,16 @@ function toggleWindowVisibility(): void {
 function createTray(): void {
   const icon = nativeImage.createFromPath(getIconPath());
   tray = new Tray(icon.resize({ width: 16, height: 16 }));
-  tray.setToolTip('HelperSQL — Asistente SQL Server & SQLite (Solo Lectura)');
+  tray.setToolTip(
+    IS_BETA_BUILD
+      ? 'HelperSQL Beta — Canal Vista Previa SQL Server & SQLite (Solo Lectura)'
+      : 'HelperSQL — Asistente SQL Server & SQLite (Solo Lectura)'
+  );
 
   const rebuildMenu = () => {
     const settings = store.loadSettings();
     const menu = Menu.buildFromTemplate([
-      { label: 'Mostrar / Ocultar HelperSQL', click: () => toggleWindowVisibility() },
+      { label: `Mostrar / Ocultar ${APP_DISPLAY_NAME}`, click: () => toggleWindowVisibility() },
       {
         label: 'Siempre encima (sobre SSMS)',
         type: 'checkbox',
@@ -142,7 +153,7 @@ function createTray(): void {
       },
       { type: 'separator' },
       {
-        label: 'Salir de HelperSQL',
+        label: `Salir de ${APP_DISPLAY_NAME}`,
         click: () => {
           isQuitting = true;
           app.quit();
@@ -192,13 +203,13 @@ async function runBackgroundUpdateCheck(force = false): Promise<void> {
   lastUpdateCheckAt = now;
 
   try {
-    const res = await checkForGithubUpdate();
+    const settings = store.loadSettings();
+    const res = await checkForGithubUpdate(Boolean(settings.includeBetaUpdates));
+    latestDetectedUpdate = res;
     if (!res.hasUpdate) return;
 
-    latestDetectedUpdate = res;
     mainWindow?.webContents.send('update:available', res);
 
-    const settings = store.loadSettings();
     const shouldAutoInstall =
       Boolean(settings.autoUpdate) &&
       !res.isPortable &&
@@ -232,8 +243,9 @@ async function runBackgroundUpdateCheck(force = false): Promise<void> {
     if (res.latestVersion !== lastNotifiedVersion) {
       lastNotifiedVersion = res.latestVersion;
       if (Notification.isSupported()) {
+        const label = res.isBeta ? 'Beta' : 'actualización';
         const n = new Notification({
-          title: `Nueva actualización de HelperSQL (v${res.latestVersion})`,
+          title: `Nueva ${label} de HelperSQL (v${res.latestVersion})`,
           body: 'Haz clic para ver las notas de Release y actualizar en 1 clic.',
           icon: getIconPath()
         });
@@ -251,10 +263,14 @@ function registerIpcHandlers(): void {
   ipcMain.handle('settings:get', () => store.loadSettings());
 
   ipcMain.handle('settings:save', (_ev, next: AppSettings) => {
+    const prev = store.loadSettings();
     store.saveSettings(next);
     mainWindow?.setAlwaysOnTop(next.alwaysOnTop);
     registerShortcut(next.globalShortcut);
     applyLaunchOnStartup(next.launchOnStartup);
+    if (prev.includeBetaUpdates !== next.includeBetaUpdates) {
+      lastNotifiedVersion = null;
+    }
     if (next.autoUpdate && latestDetectedUpdate?.hasUpdate && !autoUpdatingNow) {
       runBackgroundUpdateCheck(true).catch(() => {});
     }
@@ -417,8 +433,14 @@ function registerIpcHandlers(): void {
 
   // In-app updates from GitHub Releases
   ipcMain.handle('app:version', () => app.getVersion());
-  ipcMain.handle('update:check', () => checkForGithubUpdate());
-  ipcMain.handle('update:releases', () => fetchGithubReleaseNotes());
+  ipcMain.handle('update:check', () => {
+    const settings = store.loadSettings();
+    return checkForGithubUpdate(Boolean(settings.includeBetaUpdates));
+  });
+  ipcMain.handle('update:releases', () => {
+    const settings = store.loadSettings();
+    return fetchGithubReleaseNotes(Boolean(settings.includeBetaUpdates));
+  });
   ipcMain.handle(
     'update:download',
     (_ev, downloadUrl: string, assetName: string, isPortable: boolean) =>

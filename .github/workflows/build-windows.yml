@@ -1,16 +1,46 @@
-name: Build Windows Installer (.exe)
+name: Build & Validate HelperSQL (Windows)
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'design/visual-refresh-v1.4']
     tags: ['v*']
+  pull_request:
+    branches: [main, 'design/**']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  validate:
+    name: Typecheck, Tests & Bundle Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build renderer & electron bundle
+        run: npm run build
+
   build-windows:
+    name: Package Windows .exe (Release / Preview)
+    needs: validate
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -27,26 +57,37 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Compute release version from package.json + run_number
+      - name: Compute version and build mode (Release vs Beta)
         shell: pwsh
         run: |
           $pkg = Get-Content package.json | ConvertFrom-Json
           $parts = $pkg.version.Split('.')
-          $ver = "$($parts[0]).$($parts[1]).${{ github.run_number }}"
+          $isProd = ("${{ github.ref }}" -eq "refs/heads/main") -or ("${{ github.ref }}".StartsWith("refs/tags/v"))
+
+          if ($isProd) {
+            $ver = "$($parts[0]).$($parts[1]).${{ github.run_number }}"
+            echo "BUILD_MODE=release" >> $env:GITHUB_ENV
+            echo "RELEASE_TAG=v$ver" >> $env:GITHUB_ENV
+          } else {
+            $ver = "$($parts[0]).$($parts[1]).0-beta.${{ github.run_number }}"
+            echo "BUILD_MODE=beta" >> $env:GITHUB_ENV
+            echo "RELEASE_TAG=v$ver" >> $env:GITHUB_ENV
+          }
+
           npm version $ver --no-git-tag-version --allow-same-version
           echo "RELEASE_VERSION=$ver" >> $env:GITHUB_ENV
-          echo "RELEASE_TAG=v$ver" >> $env:GITHUB_ENV
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Apply BETA Windows icon for Beta builds
+        if: env.BUILD_MODE == 'beta'
+        shell: pwsh
+        run: |
+          Copy-Item build/icon-beta.ico build/icon.ico -Force
+          Write-Host "Applied build/icon-beta.ico for Beta build ($env:RELEASE_VERSION)"
 
-      - name: Run unit tests
-        run: npm test
-
-      - name: Build Electron + React and package Windows .exe
+      - name: Build unified Windows installers (NSIS + Portable)
         run: npm run dist:win
 
-      - name: List generated Windows installers
+      - name: List generated Windows binaries
         shell: pwsh
         run: Get-ChildItem -Path release -Filter *.exe | Select-Object Name, Length
 
@@ -54,13 +95,66 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HelperSQL-Windows-${{ env.RELEASE_VERSION }}
+          retention-days: 14
           path: |
             release/*.exe
             !release/*blockmap
           if-no-files-found: error
 
+      - name: Publish Beta Pre-release (versioned tag — never overwrites Stable Latest)
+        if: env.BUILD_MODE == 'beta' && github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $ver = $env:RELEASE_VERSION
+          $title = "HelperSQL v$ver (Beta) — Rediseño Visual SQL Workbench"
+          $setupName = "HelperSQL-Setup-$ver.exe"
+          $portableName = "HelperSQL-Portable-$ver.exe"
+          $setupPath = "release/$setupName"
+          $portablePath = "release/$portableName"
+          $dlUrl = "https://github.com/EleazarL/HelperSQL/releases/download/$tag/$setupName"
+
+          $notesBody = @(
+            "## HelperSQL v$ver — Canal Beta (App Unificada)"
+            ''
+            '> **Una sola aplicación en Windows con canal seleccionable:** conserva intactas tus conexiones SQL, credenciales DPAPI y sesiones guardadas. Mientras ejecutes una versión Beta, HelperSQL muestra su **icono BETA** en Windows y la insignia `BETA` en la barra superior; al volver o actualizar a una versión Estable, recupera automáticamente el **nuevo logo limpio Graphite & Copper** sin insignia Beta.'
+            ''
+            '### ¿Qué incluye esta Beta? (v1.4 Visual Refactor + Canal Beta Integrado)'
+            '- **Interruptor de Canal Beta en la app (`🔔 Actualizaciones y Notas Release`):** activa o desactiva *"Recibir versiones Beta / Pruebas"* en 1 clic, con botón para **volver a la versión Estable** cuando quieras.'
+            '- **Nuevo logo nativo de Windows (`icon.ico` / `icon-beta.ico`):** icono BETA distintivo en versiones de prueba y nuevo icono limpio Graphite & Copper en versiones Estables.'
+            '- **Nueva identidad Graphite & Copper SQL Workbench:** grafito carbono neutro, acento Ámbar Cobre técnico y Esmeralda semántico para `SOLO LECTURA`.'
+            '- **Adiós diseño genérico de IA:** sin burbujas de chat, sin gradientes neón ni destellos `Sparkles`; isotipo geométrico propio.'
+            '- **Tipografía empaquetada offline:** `IBM Plex Sans` (UI) + `JetBrains Mono` (SQL, esquemas y números tabulares).'
+            '- **Consola SQL + Editor con numeración de líneas + Data Grid tabular:** cabecera fija, columna `#`, chips `NULL` y números alineados.'
+            '- **Explorador estilo TablePlus y Diagrama ER técnico:** lienzo punteado, aristas Bézier Cobre/Esmeralda y responsividad completa `320px → 1920px+`.'
+            ''
+            '---'
+            ''
+            '### Instalar o actualizar a esta Beta en 1 solo comando (PowerShell)'
+            '```powershell'
+            "iwr `"$dlUrl`" -OutFile `"`$env:USERPROFILE\Downloads\$setupName`"; Start-Process `"`$env:USERPROFILE\Downloads\$setupName`""
+            '```'
+            ''
+            '### Descargas directas para Windows (x64)'
+            "- **Instalador Windows (Recomendado):** ``$setupName`` — actualiza sobre tu instalación actual conservando tus datos y creando/actualizando el acceso directo con icono **BETA**."
+            "- **Versión Portable:** ``$portableName`` — ejecutable sin instalación."
+          ) -join "`n"
+
+          $notesFile = "release/BETA_NOTES.md"
+          Set-Content -Path $notesFile -Value $notesBody -Encoding UTF8
+
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $tag --title $title --notes-file $notesFile --prerelease --latest=false
+            gh release upload $tag $setupPath $portablePath --clobber
+          } else {
+            gh release create $tag $setupPath $portablePath --target ${{ github.sha }} --title $title --notes-file $notesFile --prerelease --latest=false
+          }
+
       - name: Publish Latest GitHub Release (auto-detected by HelperSQL app)
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        if: env.BUILD_MODE == 'release' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,7 +163,7 @@ jobs:
           $ver = $env:RELEASE_VERSION
           $title = "HelperSQL v$ver (Windows .exe)"
 
-          $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $tag } | Select-Object -First 1)
+          $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $tag -and $_ -notmatch 'beta|preview' } | Select-Object -First 1)
           if ($prevTag) {
             $commits = git log "$prevTag..HEAD" --no-merges --pretty=format:"- %s (%h)"
           } else {
@@ -92,7 +186,7 @@ jobs:
             "- **Instalador Windows:** ``HelperSQL-Setup-$ver.exe`` (con actualización silenciosa y reinicio automático)."
             "- **Versión Portable:** ``HelperSQL-Portable-$ver.exe`` (sin instalación)."
             ""
-            "> Si ya tienes instalado **HelperSQL**, puedes actualizar directo desde **Configuración → General y Actualizaciones → Verificar actualizaciones**."
+            "> Si ya tienes instalado **HelperSQL**, puedes actualizar directo desde la campanita **🔔 Actualizaciones y Notas Release**."
             "> Consulta el historial completo en [CHANGELOG.md](https://github.com/EleazarL/HelperSQL/blob/main/CHANGELOG.md)."
           ) -join "`n"
 

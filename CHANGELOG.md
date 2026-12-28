@@ -4,6 +4,19 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
+## v1.4 — Rediseño Visual "Graphite & Copper SQL Workbench" + Canal Beta Integrado
+
+### Refactorización Visual + Canal de Actualizaciones Unificado
+- **App unificada con interruptor de Canal Beta (`🔔 Actualizaciones y Notas Release`):** una sola aplicación en Windows (`com.helpersql.desktop`) que conserva todas tus conexiones, credenciales DPAPI y sesiones. Activa **"Recibir versiones Beta / Pruebas"** cuando quieras probar novedades o desactívalo para volver en 1 clic a la versión Estable.
+- **Identidad visual clara entre Beta y Estable:** las compilaciones Beta muestran el icono de Windows con insignia **BETA** (`build/icon-beta.ico`) y el badge `BETA` en la barra superior; al actualizar o volver a una versión Estable, se quita automáticamente el logo Beta y se aplica el nuevo icono limpio **Graphite & Copper** (`build/icon.ico`).
+- **Identidad visual propia (fuera del cliché de IA):** paleta **Grafito Carbono** (`#111215` / `#17191E`), acento técnico **Ámbar Cobre** (`#E59A3C`) y verde **Esmeralda** (`#10B981`) reservado para conexiones vivas y el sello `SOLO LECTURA`. Eliminados por completo los gradientes neón, burbujas de chat y destellos `<Sparkles />`.
+- **Tipografía offline de ingeniería:** `IBM Plex Sans` (UI) y `JetBrains Mono` (SQL, tipos de datos y cifras `tabular-nums` sin ligaduras ambiguas) empaquetados dentro del binario.
+- **Shell de escritorio nativo:** `TitleBar` con controles proporcionados estilo Windows 11, riel lateral IDE con indicador vertical en Ámbar Cobre y `SessionBar` con pestañas continuas tipo Workbench.
+- **Consola SQL + Editor con numeración + Data Grid:** cuaderno estructurado (`CONSULTA` / `ANÁLISIS SQL`), margen de números de línea, keywords interactivos (`?`) en Cobre y tabla de resultados con columna `#`, filas cebra y chips `NULL`.
+- **Exploradores de datos renovados:** tarjetas de tablas estilo TablePlus (`PK` Cobre / `FK` Esmeralda), Diagrama ER en lienzo punteado técnico con aristas Bézier Cobre y Recetario técnico.
+
+---
+
 ## v1.3.10 — Bloqueo limpio del chat sin API Key de IA
 
 ### Correcciones
