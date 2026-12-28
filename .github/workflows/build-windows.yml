@@ -1,16 +1,46 @@
-name: Build Windows Installer (.exe)
+name: Build & Validate HelperSQL (Windows)
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'design/visual-refresh-v1.4']
     tags: ['v*']
+  pull_request:
+    branches: [main, 'design/**']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  validate:
+    name: Typecheck, Tests & Bundle Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build renderer & electron bundle
+        run: npm run build
+
   build-windows:
+    name: Package Windows .exe (Release / Preview)
+    needs: validate
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -27,30 +57,39 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Compute release version from package.json + run_number
+      - name: Compute version and build mode (Release vs Preview)
         shell: pwsh
         run: |
           $pkg = Get-Content package.json | ConvertFrom-Json
           $parts = $pkg.version.Split('.')
-          $ver = "$($parts[0]).$($parts[1]).${{ github.run_number }}"
+          $isProd = ("${{ github.ref }}" -eq "refs/heads/main") -or ("${{ github.ref }}".StartsWith("refs/tags/v"))
+
+          if ($isProd) {
+            $ver = "$($parts[0]).$($parts[1]).${{ github.run_number }}"
+            echo "BUILD_MODE=release" >> $env:GITHUB_ENV
+          } else {
+            $ver = "$($parts[0]).$($parts[1]).0-preview.${{ github.run_number }}"
+            echo "BUILD_MODE=preview" >> $env:GITHUB_ENV
+          }
+
           npm version $ver --no-git-tag-version --allow-same-version
           echo "RELEASE_VERSION=$ver" >> $env:GITHUB_ENV
           echo "RELEASE_TAG=v$ver" >> $env:GITHUB_ENV
 
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Run unit tests
-        run: npm test
-
-      - name: Build Electron + React and package Windows .exe
+      - name: Build full Windows installers (NSIS + Portable)
+        if: env.BUILD_MODE == 'release'
         run: npm run dist:win
 
-      - name: List generated Windows installers
+      - name: Build Windows Preview Portable (.exe)
+        if: env.BUILD_MODE == 'preview'
+        run: npm run build && npx electron-builder --win portable --x64 --publish never
+
+      - name: List generated Windows binaries
         shell: pwsh
         run: Get-ChildItem -Path release -Filter *.exe | Select-Object Name, Length
 
-      - name: Upload Windows .exe installers as Artifact
+      - name: Upload Windows .exe installers as Artifact (Release)
+        if: env.BUILD_MODE == 'release'
         uses: actions/upload-artifact@v4
         with:
           name: HelperSQL-Windows-${{ env.RELEASE_VERSION }}
@@ -59,8 +98,19 @@ jobs:
             !release/*blockmap
           if-no-files-found: error
 
+      - name: Upload Windows Portable Preview Artifact (Isolated Branch)
+        if: env.BUILD_MODE == 'preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: HelperSQL-Preview-${{ env.RELEASE_VERSION }}
+          retention-days: 14
+          path: |
+            release/*.exe
+            !release/*blockmap
+          if-no-files-found: error
+
       - name: Publish Latest GitHub Release (auto-detected by HelperSQL app)
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        if: env.BUILD_MODE == 'release' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,7 +142,7 @@ jobs:
             "- **Instalador Windows:** ``HelperSQL-Setup-$ver.exe`` (con actualización silenciosa y reinicio automático)."
             "- **Versión Portable:** ``HelperSQL-Portable-$ver.exe`` (sin instalación)."
             ""
-            "> Si ya tienes instalado **HelperSQL**, puedes actualizar directo desde **Configuración → General y Actualizaciones → Verificar actualizaciones**."
+            "> Si ya tienes instalado **HelperSQL**, puedes actualizar directo desde la campanita **🔔 Actualizaciones y Notas Release**."
             "> Consulta el historial completo en [CHANGELOG.md](https://github.com/EleazarL/HelperSQL/blob/main/CHANGELOG.md)."
           ) -join "`n"
 
