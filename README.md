@@ -50,7 +50,7 @@ Está pensada para gestores de sistemas, soporte y desarrolladores que trabajan 
 
 ### Opción 1: Descargar el `.exe` listo (recomendado)
 
-Descarga desde la pestaña **[Releases](https://github.com/EleazarL/sql-copilot-desktop/releases/latest)**:
+Descarga desde la pestaña **[Releases](https://github.com/EleazarL/HelperSQL/releases/latest)**:
 
 - **`HelperSQL-Setup-1.0.0.exe`** — Instalador clásico de Windows (*Siguiente → Siguiente → Instalar*, con acceso directo en Escritorio y Menú Inicio).
 - **`HelperSQL-Portable-1.0.0.exe`** — Versión portable (doble clic y listo, sin instalar).
@@ -58,7 +58,7 @@ Descarga desde la pestaña **[Releases](https://github.com/EleazarL/sql-copilot-
 O descárgalo y ábrelo directo desde **PowerShell**:
 
 ```powershell
-curl.exe -L -o HelperSQL-Setup-1.0.0.exe https://github.com/EleazarL/sql-copilot-desktop/releases/download/v1.0.0/HelperSQL-Setup-1.0.0.exe
+curl.exe -L -o HelperSQL-Setup-1.0.0.exe https://github.com/EleazarL/HelperSQL/releases/download/v1.0.0/HelperSQL-Setup-1.0.0.exe
 .\HelperSQL-Setup-1.0.0.exe
 ```
 
@@ -71,8 +71,8 @@ curl.exe -L -o HelperSQL-Setup-1.0.0.exe https://github.com/EleazarL/sql-copilot
 Requisitos: **Node.js 22+** y **Git**.
 
 ```bash
-git clone https://github.com/EleazarL/sql-copilot-desktop.git
-cd sql-copilot-desktop
+git clone https://github.com/EleazarL/HelperSQL.git
+cd HelperSQL
 npm install
 npm start
 ```
