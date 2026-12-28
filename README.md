@@ -87,22 +87,24 @@ En la rama `design/visual-refresh-v1.4` (**disponible ya para toda la comunidad 
 
 ---
 
-## ⬇️ Descargar e Instalar en Windows (Estable y Beta)
+## ⬇️ Descargar e Instalar en Windows (Estable y Beta por separado)
 
-HelperSQL mantiene **dos canales públicos y aislados** para la comunidad:
+HelperSQL ofrece **dos aplicaciones independientes** que pueden convivir instaladas y abiertas **al mismo tiempo** en Windows (con 2 iconos propios, 2 accesos directos en el Escritorio y datos aislados):
 
-| Canal | Rama Git | Uso recomendado | Descarga |
+| App / Canal | Rama Git | Identidad en Windows | Descarga |
 | :--- | :--- | :--- | :--- |
-| **Estable (`Latest`)** | `main` | Trabajo diario en producción (actualizaciones automáticas en la campanita) | [Descargar Estable (`v1.3.x`)](https://github.com/EleazarL/HelperSQL/releases/latest) |
-| **HelperSQL-Beta (`Pre-release`)** | `design/visual-refresh-v1.4` | Probar el nuevo diseño **SQL Workbench v1.4** sin sobrescribir tu versión Estable | [Descargar `HelperSQL-Beta-Portable.exe`](https://github.com/EleazarL/HelperSQL/releases/tag/v1.4.0-beta) |
+| **HelperSQL (Estable)** | `main` | `HelperSQL` · `com.helpersql.desktop` · actualizaciones automáticas | [Descargar Estable (`v1.3.x`)](https://github.com/EleazarL/HelperSQL/releases/latest) |
+| **HelperSQL Beta (`Pre-release`)** | `design/visual-refresh-v1.4` | `HelperSQL Beta` · `com.helpersql.beta` · **icono propio con insignia `BETA`** y acceso directo aparte | [Descargar `HelperSQL-Beta-Setup.exe`](https://github.com/EleazarL/HelperSQL/releases/tag/v1.4.0-beta) |
 
-### ⚡ Abrir `HelperSQL-Beta` en 1 solo comando (Windows PowerShell)
+### ⚡ Instalar `HelperSQL Beta` en 1 solo comando (Windows PowerShell)
 
-Pega esta línea en **PowerShell** para descargar la última compilación Portable de **HelperSQL-Beta** y abrirla al instante (sin instalar ni afectar tu versión Estable):
+Pega esta línea en **PowerShell** para descargar el instalador de **HelperSQL Beta**, crear su acceso directo propio en el Escritorio (con el icono **BETA**) y abrirla al lado de tu versión Estable sin ningún conflicto:
 
 ```powershell
-iwr "https://github.com/EleazarL/HelperSQL/releases/download/v1.4.0-beta/HelperSQL-Beta-Portable.exe" -OutFile "$env:USERPROFILE\Downloads\HelperSQL-Beta.exe"; Start-Process "$env:USERPROFILE\Downloads\HelperSQL-Beta.exe"
+iwr "https://github.com/EleazarL/HelperSQL/releases/download/v1.4.0-beta/HelperSQL-Beta-Setup.exe" -OutFile "$env:USERPROFILE\Downloads\HelperSQL-Beta-Setup.exe"; Start-Process "$env:USERPROFILE\Downloads\HelperSQL-Beta-Setup.exe"
 ```
+
+*(Si prefieres no instalar nada, en la misma página de [HelperSQL-Beta](https://github.com/EleazarL/HelperSQL/releases/tag/v1.4.0-beta) también tienes `HelperSQL-Beta-Portable.exe` ejecutable en paralelo con Estable.)*
 
 > **Nota sobre Windows SmartScreen:** al ser software comunitario open-source sin certificado comercial de firma, la primera vez Windows puede mostrar *"Windows protegió su PC"*. Haz clic en **Más información → Ejecutar de todas formas**.
 

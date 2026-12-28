@@ -81,15 +81,19 @@ jobs:
         if: env.BUILD_MODE == 'release'
         run: npm run dist:win
 
-      - name: Build Windows HelperSQL-Beta Portable (.exe)
+      - name: Build Windows HelperSQL-Beta Installer + Portable (.exe)
         if: env.BUILD_MODE == 'beta'
         shell: pwsh
         run: |
           npm run build
-          npx electron-builder --win portable --x64 --publish never
-          $portable = Get-ChildItem -Path release -Filter *Portable*.exe | Select-Object -First 1
-          if (-not $portable) { throw "Portable .exe not found in release/" }
-          Copy-Item -Path $portable.FullName -Destination "release/HelperSQL-Beta-Portable.exe" -Force
+          npx electron-builder --win nsis portable --x64 --publish never `
+            -c.appId=com.helpersql.beta `
+            -c.productName="HelperSQL Beta" `
+            -c.win.icon="build/icon-beta.ico" `
+            -c.nsis.shortcutName="HelperSQL Beta" `
+            -c.nsis.uninstallDisplayName="HelperSQL Beta (Canal Vista Previa)" `
+            -c.nsis.artifactName="HelperSQL-Beta-Setup.exe" `
+            -c.portable.artifactName="HelperSQL-Beta-Portable.exe"
 
       - name: List generated Windows binaries
         shell: pwsh
@@ -105,13 +109,14 @@ jobs:
             !release/*blockmap
           if-no-files-found: error
 
-      - name: Upload Windows HelperSQL-Beta Portable Artifact
+      - name: Upload Windows HelperSQL-Beta Installers Artifact
         if: env.BUILD_MODE == 'beta'
         uses: actions/upload-artifact@v4
         with:
           name: HelperSQL-Beta-${{ env.RELEASE_VERSION }}
           retention-days: 14
           path: |
+            release/HelperSQL-Beta-Setup.exe
             release/HelperSQL-Beta-Portable.exe
           if-no-files-found: error
 
@@ -124,30 +129,32 @@ jobs:
           $tag = $env:RELEASE_TAG
           $ver = $env:RELEASE_VERSION
           $title = "HelperSQL-Beta ($ver) — Rediseño Visual SQL Workbench"
-          $betaFile = "release/HelperSQL-Beta-Portable.exe"
+          $betaSetup = "release/HelperSQL-Beta-Setup.exe"
+          $betaPortable = "release/HelperSQL-Beta-Portable.exe"
 
           $notesBody = @(
-            "## HelperSQL-Beta ($ver) — Vista Previa para la Comunidad"
+            "## HelperSQL-Beta ($ver) — App Independiente para la Comunidad"
             ''
-            '> **Canal Beta aislado:** esta versión preliminar se compila desde la rama `design/visual-refresh-v1.4` y **no afecta la versión Estable** publicada en `main`.'
+            '> **Instalación 100% separada de HelperSQL Estable:** usa su propio `AppId` (`com.helpersql.beta`), su propio icono con insignia **BETA**, su propio acceso directo en el escritorio (**HelperSQL Beta**) y su propia carpeta de datos (`helpersql-beta`). Puedes tener **HelperSQL** y **HelperSQL Beta** abiertas al mismo tiempo sin conflictos.'
             ''
-            '### ¿Qué cambia en esta Beta? (Refactor 100% Visual)'
+            '### ¿Qué cambia en esta Beta? (Refactor Visual v1.4)'
+            '- **Dos apps independientes en Windows:** icono propio **HelperSQL Beta**, acceso directo en Escritorio/Inicio y ejecución simultánea junto a `HelperSQL` Estable.'
             '- **Nueva identidad Graphite & Copper SQL Workbench:** grafito carbono neutro, acento Ámbar Cobre técnico y Esmeralda semántico para `SOLO LECTURA`.'
-            '- **Adiós diseño genérico de IA:** sin burbujas de chat, sin gradientes neón ni destellos `Sparkles`; nuevo isotipo geométrico propio e icono nativo de Windows.'
+            '- **Adiós diseño genérico de IA:** sin burbujas de chat, sin gradientes neón ni destellos `Sparkles`; isotipo geométrico propio.'
             '- **Tipografía empaquetada offline:** `IBM Plex Sans` (UI) + `JetBrains Mono` (SQL, esquemas y números tabulares).'
             '- **Consola SQL + Editor con numeración de líneas + Data Grid tabular:** cabecera fija, columna `#`, chips `NULL` y números alineados.'
             '- **Explorador estilo TablePlus y Diagrama ER técnico:** lienzo punteado, aristas Bézier Cobre/Esmeralda y responsividad completa `320px → 1920px+`.'
-            '- **0 cambios de lógica:** seguridad `SELECT-only`, sesiones guardadas y cifrado Windows DPAPI 100% intactos.'
             ''
             '---'
             ''
-            '### Descargar y abrir en 1 solo comando (Windows PowerShell)'
+            '### Instalar HelperSQL Beta en 1 solo comando (crea acceso directo en el Escritorio)'
             '```powershell'
-            "iwr `"https://github.com/EleazarL/HelperSQL/releases/download/$tag/HelperSQL-Beta-Portable.exe`" -OutFile `"`$env:USERPROFILE\Downloads\HelperSQL-Beta.exe`"; Start-Process `"`$env:USERPROFILE\Downloads\HelperSQL-Beta.exe`""
+            "iwr `"https://github.com/EleazarL/HelperSQL/releases/download/$tag/HelperSQL-Beta-Setup.exe`" -OutFile `"`$env:USERPROFILE\Downloads\HelperSQL-Beta-Setup.exe`"; Start-Process `"`$env:USERPROFILE\Downloads\HelperSQL-Beta-Setup.exe`""
             '```'
             ''
-            '### Descarga directa'
-            '- **Versión Portable Beta:** `HelperSQL-Beta-Portable.exe` (no instala nada y convive sin sobrescribir tu HelperSQL Estable).'
+            '### Descargas directas para Windows (x64)'
+            '- **Instalador Windows (Recomendado):** `HelperSQL-Beta-Setup.exe` — crea acceso directo **HelperSQL Beta** en el Escritorio con icono independiente.'
+            '- **Versión Portable:** `HelperSQL-Beta-Portable.exe` — sin instalación, también ejecutable en paralelo con tu versión Estable.'
           ) -join "`n"
 
           $notesFile = "release/BETA_NOTES.md"
@@ -156,9 +163,9 @@ jobs:
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release edit $tag --title $title --notes-file $notesFile --prerelease --latest=false
-            gh release upload $tag $betaFile --clobber
+            gh release upload $tag $betaSetup $betaPortable --clobber
           } else {
-            gh release create $tag $betaFile --target ${{ github.sha }} --title $title --notes-file $notesFile --prerelease --latest=false
+            gh release create $tag $betaSetup $betaPortable --target ${{ github.sha }} --title $title --notes-file $notesFile --prerelease --latest=false
           }
 
       - name: Publish Latest GitHub Release (auto-detected by HelperSQL app)
