@@ -1,0 +1,43 @@
+{
+  "appId": "com.helpersql.beta",
+  "productName": "HelperSQL Beta",
+  "directories": {
+    "output": "release",
+    "buildResources": "build"
+  },
+  "files": [
+    "dist/**/*",
+    "dist-electron/**/*",
+    "build/icon.png",
+    "build/icon.ico",
+    "build/icon-beta.png",
+    "build/icon-beta.ico",
+    "package.json"
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "build/icon-beta.ico"
+  },
+  "nsis": {
+    "artifactName": "HelperSQL-Beta-Setup.exe",
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "HelperSQL Beta",
+    "uninstallDisplayName": "HelperSQL Beta (Canal Vista Previa)"
+  },
+  "portable": {
+    "artifactName": "HelperSQL-Beta-Portable.exe"
+  }
+}

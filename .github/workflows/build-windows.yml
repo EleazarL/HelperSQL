@@ -86,14 +86,7 @@ jobs:
         shell: pwsh
         run: |
           npm run build
-          npx electron-builder --win nsis portable --x64 --publish never `
-            -c.appId=com.helpersql.beta `
-            -c.productName="HelperSQL Beta" `
-            -c.win.icon="build/icon-beta.ico" `
-            -c.nsis.shortcutName="HelperSQL Beta" `
-            -c.nsis.uninstallDisplayName="HelperSQL Beta (Canal Vista Previa)" `
-            -c.nsis.artifactName="HelperSQL-Beta-Setup.exe" `
-            -c.portable.artifactName="HelperSQL-Beta-Portable.exe"
+          npx electron-builder --win nsis portable --x64 --publish never --config electron-builder.beta.json
 
       - name: List generated Windows binaries
         shell: pwsh
