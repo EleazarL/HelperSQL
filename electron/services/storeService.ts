@@ -118,6 +118,14 @@ export class StoreService {
       };
       return merged;
     } catch {
+      try {
+        if (fs.existsSync(this.settingsPath)) {
+          const backupPath = `${this.settingsPath}.corrupt-${Date.now()}`;
+          fs.copyFileSync(this.settingsPath, backupPath);
+        }
+      } catch {
+        // ignore backup error
+      }
       return {
         ...structuredClone(DEFAULT_SETTINGS),
         includeBetaUpdates: runningBeta
@@ -146,7 +154,10 @@ export class StoreService {
       favoriteRecipes: Array.isArray(settings.favoriteRecipes) ? settings.favoriteRecipes : [],
       auditLog: (settings.auditLog || []).slice(0, 200)
     };
-    fs.writeFileSync(this.settingsPath, JSON.stringify(toDisk, null, 2), 'utf8');
+    const serialized = JSON.stringify(toDisk, null, 2);
+    const tmpPath = `${this.settingsPath}.tmp`;
+    fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpPath, this.settingsPath);
   }
 
   addAuditEntry(entry: Omit<AuditEntry, 'id' | 'timestamp'>): AppSettings {

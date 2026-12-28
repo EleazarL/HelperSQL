@@ -4,11 +4,13 @@ import fs from 'fs';
 import path from 'path';
 import { compareSemver, isPrereleaseVersion } from './semver';
 import { ReleaseNoteEntry, UpdateCheckResult } from './types';
+import { validateTrustedUpdateDownload } from './updateSecurity';
 
-export { compareSemver, isPrereleaseVersion };
+export { compareSemver, isPrereleaseVersion, validateTrustedUpdateDownload };
 
 const REPO_OWNER = 'EleazarL';
 const REPO_NAME = 'HelperSQL';
+const GITHUB_API_TIMEOUT_MS = 20_000;
 
 interface GithubReleaseAsset {
   name: string;
@@ -54,7 +56,7 @@ export async function checkForGithubUpdate(includeBeta = false): Promise<UpdateC
     if (includeBeta) {
       const res = await fetch(
         `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=15`,
-        { headers }
+        { headers, signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS) }
       );
       if (!res.ok) {
         return {
@@ -93,7 +95,7 @@ export async function checkForGithubUpdate(includeBeta = false): Promise<UpdateC
     } else {
       const res = await fetch(
         `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`,
-        { headers }
+        { headers, signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS) }
       );
       if (!res.ok) {
         return {
@@ -151,6 +153,7 @@ export async function fetchGithubReleaseNotes(includeBeta = false): Promise<{
     const res = await fetch(
       `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=15`,
       {
+        signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS),
         headers: {
           Accept: 'application/vnd.github+json',
           'User-Agent': `HelperSQL/${currentVersion}`
@@ -189,6 +192,14 @@ export async function downloadAndInstallUpdate(
   isPortable: boolean,
   onProgress: (pct: number) => void
 ): Promise<{ ok: boolean; message?: string; error?: string }> {
+  const securityCheck = validateTrustedUpdateDownload(downloadUrl, assetName);
+  if (!securityCheck.ok || !securityCheck.safeAssetName) {
+    return {
+      ok: false,
+      error: securityCheck.reason || 'Descarga bloqueada por validación de seguridad.'
+    };
+  }
+
   try {
     const res = await fetch(downloadUrl, {
       headers: { 'User-Agent': `HelperSQL/${app.getVersion()}` }
@@ -198,7 +209,7 @@ export async function downloadAndInstallUpdate(
     }
 
     const totalBytes = Number(res.headers.get('content-length') || 0);
-    const safeName = path.basename(assetName || 'HelperSQL-Update.exe');
+    const safeName = securityCheck.safeAssetName;
     const targetDir = isPortable ? app.getPath('downloads') : app.getPath('temp');
     const destPath = path.join(targetDir, safeName);
 

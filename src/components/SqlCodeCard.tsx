@@ -6,12 +6,17 @@ import {
   Copy,
   Download,
   Loader2,
+  Lock,
   Play,
   ShieldCheck,
   Star,
   Terminal,
   Wrench
 } from 'lucide-react';
+import {
+  checkReadOnlySqlLexical,
+  sanitizeCsvCell
+} from '../../electron/services/sqlLexicalCheck';
 import { SORTED_GLOSSARY_KEYS } from '../data/glossary';
 import { QueryResult } from '../types';
 
@@ -54,6 +59,8 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   const [showSteps, setShowSteps] = useState(false);
 
   const lineCount = useMemo(() => Math.max(1, sql.split(/\r?\n/).length), [sql]);
+  const readOnlyCheck = useMemo(() => checkReadOnlySqlLexical(sql), [sql]);
+  const isExecutableReadOnly = readOnlyCheck.allowed;
 
   const renderedTokens = useMemo(() => {
     const parts: React.ReactNode[] = [];
@@ -92,6 +99,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   }, [sql, onOpenKeyword]);
 
   const handleRun = async () => {
+    if (!isExecutableReadOnly) return;
     setRunning(true);
     setError(null);
     try {
@@ -139,14 +147,15 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
 
   const handleExportCsv = async () => {
     if (!result || result.columns.length === 0) return;
-    const header = result.columns.map((c) => `"${c.replace(/"/g, '""')}"`).join(',');
+    const header = result.columns
+      .map((c) => `"${sanitizeCsvCell(c).replace(/"/g, '""')}"`)
+      .join(',');
     const body = result.rows
       .map((row) =>
         result.columns
           .map((c) => {
-            const val = row[c];
-            const str = val === null || val === undefined ? '' : String(val);
-            return `"${str.replace(/"/g, '""')}"`;
+            const safeStr = sanitizeCsvCell(row[c]);
+            return `"${safeStr.replace(/"/g, '""')}"`;
           })
           .join(',')
       )
@@ -165,10 +174,20 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
           <Terminal className="w-3.5 h-3.5 text-copper-400 shrink-0" />
           <span className="font-medium text-ink-primary truncate">{title}</span>
         </div>
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-jade-500/10 border border-jade-500/25 text-jade-400 font-mono text-[10px] uppercase tracking-wider shrink-0">
-          <ShieldCheck className="w-3 h-3" />
-          Solo lectura
-        </span>
+        {isExecutableReadOnly ? (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-jade-500/10 border border-jade-500/25 text-jade-400 font-mono text-[10px] uppercase tracking-wider shrink-0">
+            <ShieldCheck className="w-3 h-3" />
+            Solo lectura
+          </span>
+        ) : (
+          <span
+            title={readOnlyCheck.reason || 'Script de referencia no ejecutable dentro de HelperSQL'}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-copper-500/15 border border-copper-500/45 text-copper-300 font-mono text-[10px] uppercase tracking-wider shrink-0"
+          >
+            <Lock className="w-3 h-3" />
+            Solo copiar · No ejecutable
+          </span>
+        )}
       </div>
 
       {/* SQL Code Viewport with Line Number Gutter */}
@@ -192,20 +211,42 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
 
       {/* Workbench Action Toolbar */}
       <div className="px-2.5 py-2 bg-panel border-t border-line-subtle flex flex-wrap items-center gap-1.5">
-        <button
-          onClick={handleRun}
-          disabled={running}
-          className="px-2.5 py-1 rounded-md bg-copper-500 hover:bg-copper-400 disabled:opacity-50 text-canvas font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-        >
-          {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-          Ejecutar SELECT
-        </button>
+        {isExecutableReadOnly ? (
+          <button
+            onClick={handleRun}
+            disabled={running}
+            className="px-2.5 py-1 rounded-md bg-copper-500 hover:bg-copper-400 disabled:opacity-50 text-canvas font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+            Ejecutar SELECT
+          </button>
+        ) : (
+          <span
+            title={readOnlyCheck.reason}
+            className="px-2.5 py-1 rounded-md bg-elevated/60 border border-line-subtle text-ink-muted inline-flex items-center gap-1.5 select-none cursor-not-allowed"
+          >
+            <Lock className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+            Ejecución bloqueada
+          </span>
+        )}
         <button
           onClick={handleCopy}
-          className="px-2.5 py-1 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary inline-flex items-center gap-1 cursor-pointer transition-colors"
+          className={`px-2.5 py-1 rounded-md inline-flex items-center gap-1 cursor-pointer transition-colors ${
+            isExecutableReadOnly
+              ? 'bg-elevated hover:bg-hover border border-line-subtle text-ink-primary'
+              : 'bg-copper-500 hover:bg-copper-400 text-canvas font-semibold'
+          }`}
         >
-          {copied ? <Check className="w-3.5 h-3.5 text-jade-400" /> : <Copy className="w-3.5 h-3.5 text-ink-secondary" />}
-          {copied ? 'Copiado' : 'Copiar SQL'}
+          {copied ? (
+            <Check className={`w-3.5 h-3.5 ${isExecutableReadOnly ? 'text-jade-400' : 'text-canvas'}`} />
+          ) : (
+            <Copy className={`w-3.5 h-3.5 ${isExecutableReadOnly ? 'text-ink-secondary' : 'text-canvas'}`} />
+          )}
+          {copied
+            ? 'Copiado'
+            : isExecutableReadOnly
+            ? 'Copiar SQL'
+            : 'Copiar para tu consola / SSMS'}
         </button>
         <button
           onClick={handleExplain}
@@ -232,6 +273,15 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
           {isFavorite ? 'En Recetario' : 'A Recetario'}
         </button>
       </div>
+
+      {!isExecutableReadOnly && (
+        <div className="px-3 py-1.5 bg-copper-500/10 border-t border-copper-500/25 text-copper-300 text-[11px] flex items-center gap-1.5">
+          <Lock className="w-3 h-3 shrink-0" />
+          <span>
+            Modo solo lectura: este script es solo de referencia para copiar y pegar directamente en tu consola o SSMS.
+          </span>
+        </div>
+      )}
 
       {/* Explanation Panel */}
       {showSteps && (aiExplain || (initialExplanation && initialExplanation.length > 0)) && (

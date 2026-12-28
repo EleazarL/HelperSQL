@@ -62,6 +62,9 @@ function escapeSqliteIdent(ident: string): string {
   return `"${ident.replace(/"/g, '""')}"`;
 }
 
+const MAX_SQLITE_FILE_BYTES = 512 * 1024 * 1024; // 512 MB safe in-memory WASM limit
+const SQLITE_MAGIC_HEADER = 'SQLite format 3\0';
+
 export class SqliteConnectionHandle {
   private db: SqlJsDatabase;
   private filePath: string;
@@ -77,6 +80,29 @@ export class SqliteConnectionHandle {
     const filePath = (cfg.filePath || '').trim();
     if (!filePath || !fs.existsSync(filePath)) {
       throw new Error(`No se encontró el archivo SQLite: ${filePath || '(vacío)'}`);
+    }
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) {
+      throw new Error(`La ruta seleccionada no es un archivo válido: ${filePath}`);
+    }
+    if (stat.size > MAX_SQLITE_FILE_BYTES) {
+      const sizeMB = Math.round(stat.size / (1024 * 1024));
+      throw new Error(
+        `El archivo SQLite (${sizeMB} MB) supera el límite seguro de 512 MB para carga en memoria de solo lectura.`
+      );
+    }
+    if (stat.size > 0) {
+      const headerBuf = Buffer.alloc(16);
+      const fd = fs.openSync(filePath, 'r');
+      let bytesRead = 0;
+      try {
+        bytesRead = fs.readSync(fd, headerBuf, 0, 16, 0);
+      } finally {
+        fs.closeSync(fd);
+      }
+      if (bytesRead < 16 || headerBuf.toString('utf8') !== SQLITE_MAGIC_HEADER) {
+        throw new Error('El archivo seleccionado no tiene un encabezado válido de base de datos SQLite 3.');
+      }
     }
     const SQL = await getSqlJs();
     const buf = fs.readFileSync(filePath);

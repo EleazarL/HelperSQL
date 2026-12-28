@@ -4,6 +4,17 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
+## v1.4 (Hardening de Seguridad y Estabilidad) — Auditoría Pre-Plugins DBA
+
+### Seguridad, Tokens y Estabilidad de Conexiones
+- **Modo "Solo Copiar" para scripts de escritura (`INSERT` / `UPDATE` / `DELETE` / `DDL`):** ahora puedes preguntarle a la IA *cómo* insertar, actualizar o eliminar registros y recibir el script adaptado a tu esquema real para **copiarlo y pegarlo en tu consola o SSMS**, mientras HelperSQL bloquea visual y técnicamente su ejecución directa (`Solo copiar · No ejecutable`).
+- **Validador SQL de solo lectura reforzado (`sqlLexicalCheck.ts` + `sqlValidator.ts`):** bloquea ataques T-SQL sin punto y coma (`USE`, `DISABLE/ENABLE TRIGGER`, `DECLARE`, `SET`, `BEGIN TRANSACTION`, `WAITFOR`), lotes `GO`, funciones `OPENROWSET`/`OPENQUERY`/`load_extension`, comentarios anidados o cadenas sin cerrar, permitiendo sin falsos positivos `REPLACE(col, ...)` y paginación `OFFSET ... FETCH NEXT`.
+- **Protección de Tokens, API Keys y Privacidad (`aiService.ts`):** autenticación de Gemini movida al header `x-goog-api-key` (fuera de la URL), redacción automática de secretos en mensajes de error, exigencia de `HTTPS` en Azure OpenAI, timeout de `45s`, límite de `1600` tokens de salida y priorización inteligente de columnas (`PK`/`FK`) en tablas ERP anchas.
+- **Estabilidad de conexiones BD y dependencias (`0` vulnerabilidades):** actualización de `mssql` a `v12.8.9` (corrige `GHSA-2mw9-3rwf-qwcg` en `tedious`), protección contra caídas por desconexión de red/VPN en pools SQL Server con reconexión automática, validación de cabecera mágica y límite de `512 MB` en SQLite, y cierre inmediato de pools al borrar conexiones.
+- **Blindaje Electron, Persistencia Atómica y CSV:** `sandbox: true` en `BrowserWindow`, `Content-Security-Policy` estricta en producción, escritura atómica de `settings.json` con respaldo ante corrupción, validación estricta de URLs `HTTPS` de GitHub en el actualizador y protección contra inyección de fórmulas en exportación CSV.
+
+---
+
 ## v1.4 — Rediseño Visual "Graphite & Copper SQL Workbench" + Canal Beta Integrado
 
 ### Refactorización Visual + Canal de Actualizaciones Unificado

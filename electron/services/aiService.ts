@@ -7,6 +7,57 @@ import {
   TableMeta
 } from './types';
 
+const AI_REQUEST_TIMEOUT_MS = 45_000;
+const AI_MAX_OUTPUT_TOKENS = 1600;
+const MAX_COLUMNS_PER_TABLE_IN_PROMPT = 45;
+const MAX_USER_MESSAGE_CHARS = 6000;
+
+export function redactSecrets(message: string, explicitSecret?: string): string {
+  if (!message) return '';
+  let clean = message;
+  const secret = (explicitSecret || '').trim();
+  if (secret && secret.length >= 6) {
+    clean = clean.split(secret).join('[REDACTED_KEY]');
+    const encoded = encodeURIComponent(secret);
+    if (encoded !== secret) {
+      clean = clean.split(encoded).join('[REDACTED_KEY]');
+    }
+  }
+  // Redact common cloud API key patterns (OpenAI sk-..., Google AIza..., Bearer tokens, URL key=...)
+  clean = clean
+    .replace(/\bsk-[A-Za-z0-9_-]{10,}\b/g, 'sk-[REDACTED]')
+    .replace(/\bAIza[0-9A-Za-z_-]{16,}\b/g, 'AIza[REDACTED]')
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{10,}/gi, '$1[REDACTED]')
+    .replace(/([?&]key=)[^&\s]+/gi, '$1[REDACTED]');
+  return clean;
+}
+
+export function validateAzureEndpointUrl(rawEndpoint: string): string {
+  const trimmed = (rawEndpoint || '').trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    throw new Error('Para Azure OpenAI debes configurar el Endpoint y el nombre del Deployment en Ajustes.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('El Endpoint de Azure OpenAI no es una URL válida (ejemplo: https://mi-recurso.openai.azure.com).');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Por seguridad de tu API Key, el Endpoint de Azure OpenAI debe usar HTTPS (https://...).');
+  }
+  return trimmed;
+}
+
+function tokenizeUserText(userText: string): string[] {
+  return userText
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .split(/[^a-z0-9_]+/)
+    .filter((t) => t.length >= 3);
+}
+
 function selectRelevantTables(
   schema: DatabaseSchema,
   userText: string,
@@ -21,12 +72,7 @@ function selectRelevantTables(
     return scoped;
   }
 
-  const tokens = userText
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .split(/[^a-z0-9_]+/)
-    .filter((t) => t.length >= 3);
+  const tokens = tokenizeUserText(userText);
 
   const scored = scoped.map((t) => {
     let score = 0;
@@ -66,17 +112,41 @@ function selectRelevantTables(
   return Array.from(picked.values());
 }
 
-function serializeSchemaForPrompt(
+export function serializeSchemaForPrompt(
   schema: DatabaseSchema,
   userText: string,
   schemaFilter?: string
 ): string {
   const tables = selectRelevantTables(schema, userText, schemaFilter);
   const included = new Set(tables.map((t) => t.fullName));
+  const tokens = tokenizeUserText(userText);
 
   const tableLines = tables.map((t) => {
     const label = schema.engine === 'sqlite' ? t.name : t.fullName;
-    const cols = t.columns
+
+    // Prioritize PKs, FKs, and user-matched columns to protect token usage on wide 200-column ERP tables
+    let selectedCols = t.columns;
+    let omittedCols = 0;
+    if (t.columns.length > MAX_COLUMNS_PER_TABLE_IN_PROMPT) {
+      const prioritized = [...t.columns].sort((a, b) => {
+        const scoreCol = (col: typeof a) => {
+          let s = 0;
+          if (col.isPrimaryKey) s += 100;
+          if (col.isForeignKey) s += 80;
+          const lower = col.name.toLowerCase();
+          for (const tok of tokens) {
+            if (lower === tok) s += 60;
+            else if (lower.includes(tok)) s += 30;
+          }
+          return s;
+        };
+        return scoreCol(b) - scoreCol(a);
+      });
+      selectedCols = prioritized.slice(0, MAX_COLUMNS_PER_TABLE_IN_PROMPT);
+      omittedCols = t.columns.length - selectedCols.length;
+    }
+
+    const cols = selectedCols
       .map((c) => {
         const flags = [c.isPrimaryKey ? 'PK' : '', c.isForeignKey ? `FK->${c.fkTarget}` : '']
           .filter(Boolean)
@@ -84,7 +154,9 @@ function serializeSchemaForPrompt(
         return `${c.name}:${c.dataType}${flags ? `[${flags}]` : ''}`;
       })
       .join(', ');
-    return `- ${label} (~${t.rowCount} filas)${t.description ? ` "${t.description}"` : ''}: ${cols}`;
+    const shortDesc = t.description ? ` "${t.description.slice(0, 120)}"` : '';
+    const extraNote = omittedCols > 0 ? ` (+${omittedCols} cols más)` : '';
+    return `- ${label} (~${t.rowCount} filas)${shortDesc}: ${cols}${extraNote}`;
   });
 
   const fkLines = schema.foreignKeys
@@ -108,102 +180,120 @@ async function callCloudLlm(
   messages: ChatTurn[],
   expectJson: boolean
 ): Promise<string> {
-  if (!ai.apiKey || !ai.apiKey.trim()) {
+  const apiKey = (ai.apiKey || '').trim();
+  if (!apiKey) {
     throw new Error('Falta configurar tu API Key de IA en Ajustes.');
   }
 
-  if (ai.provider === 'openai') {
-    const model = ai.model.trim() || 'gpt-4o-mini';
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${ai.apiKey.trim()}`
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.15,
-        ...(expectJson ? { response_format: { type: 'json_object' } } : {}),
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...messages.map((m) => ({ role: m.role, content: m.content }))
-        ]
-      })
-    });
-    if (!res.ok) {
-      const body = await res.text();
-      throw new Error(`OpenAI HTTP ${res.status}: ${body.slice(0, 300)}`);
-    }
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) throw new Error('OpenAI devolvió una respuesta vacía.');
-    return content;
-  }
+  const trimmedMessages = messages.map((m) => ({
+    role: m.role,
+    content: (m.content || '').slice(0, MAX_USER_MESSAGE_CHARS)
+  }));
 
-  if (ai.provider === 'azure') {
-    const endpoint = (ai.azureEndpoint || '').trim().replace(/\/+$/, '');
-    const deployment = (ai.azureDeployment || ai.model || '').trim();
-    const apiVersion = (ai.azureApiVersion || '2024-06-01').trim();
-    if (!endpoint || !deployment) {
-      throw new Error('Para Azure OpenAI debes configurar el Endpoint y el nombre del Deployment en Ajustes.');
+  try {
+    if (ai.provider === 'openai') {
+      const model = ai.model.trim() || 'gpt-4o-mini';
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.15,
+          max_tokens: AI_MAX_OUTPUT_TOKENS,
+          ...(expectJson ? { response_format: { type: 'json_object' } } : {}),
+          messages: [{ role: 'system', content: systemPrompt }, ...trimmedMessages]
+        })
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`OpenAI HTTP ${res.status}: ${redactSecrets(body.slice(0, 300), apiKey)}`);
+      }
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) throw new Error('OpenAI devolvió una respuesta vacía.');
+      return content;
     }
-    const url = `${endpoint}/openai/deployments/${encodeURIComponent(deployment)}/chat/completions?api-version=${encodeURIComponent(apiVersion)}`;
+
+    if (ai.provider === 'azure') {
+      const endpoint = validateAzureEndpointUrl(ai.azureEndpoint || '');
+      const deployment = (ai.azureDeployment || ai.model || '').trim();
+      const apiVersion = (ai.azureApiVersion || '2024-06-01').trim();
+      if (!deployment) {
+        throw new Error('Para Azure OpenAI debes configurar el nombre del Deployment en Ajustes.');
+      }
+      const url = `${endpoint}/openai/deployments/${encodeURIComponent(deployment)}/chat/completions?api-version=${encodeURIComponent(apiVersion)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
+        headers: {
+          'Content-Type': 'application/json',
+          'api-key': apiKey
+        },
+        body: JSON.stringify({
+          temperature: 0.15,
+          max_tokens: AI_MAX_OUTPUT_TOKENS,
+          ...(expectJson ? { response_format: { type: 'json_object' } } : {}),
+          messages: [{ role: 'system', content: systemPrompt }, ...trimmedMessages]
+        })
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`Azure OpenAI HTTP ${res.status}: ${redactSecrets(body.slice(0, 300), apiKey)}`);
+      }
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) throw new Error('Azure OpenAI devolvió una respuesta vacía.');
+      return content;
+    }
+
+    const model = ai.model.trim() || 'gemini-2.0-flash';
+    // Pass Gemini API key via x-goog-api-key header (never in URL query string)
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const res = await fetch(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
-        'api-key': ai.apiKey.trim()
+        'x-goog-api-key': apiKey
       },
       body: JSON.stringify({
-        temperature: 0.15,
-        ...(expectJson ? { response_format: { type: 'json_object' } } : {}),
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...messages.map((m) => ({ role: m.role, content: m.content }))
-        ]
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: trimmedMessages.map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.content }]
+        })),
+        generationConfig: {
+          temperature: 0.15,
+          maxOutputTokens: AI_MAX_OUTPUT_TOKENS,
+          ...(expectJson ? { responseMimeType: 'application/json' } : {})
+        }
       })
     });
     if (!res.ok) {
       const body = await res.text();
-      throw new Error(`Azure OpenAI HTTP ${res.status}: ${body.slice(0, 300)}`);
+      throw new Error(`Gemini HTTP ${res.status}: ${redactSecrets(body.slice(0, 300), apiKey)}`);
     }
     const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) throw new Error('Azure OpenAI devolvió una respuesta vacía.');
+    const content = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('');
+    if (!content) throw new Error('Gemini devolvió una respuesta vacía.');
     return content;
+  } catch (err) {
+    if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      throw new Error('La solicitud al proveedor de IA excedió el tiempo límite (45s). Verifica tu conexión.');
+    }
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    throw new Error(redactSecrets(rawMsg, apiKey));
   }
-
-  const model = ai.model.trim() || 'gemini-2.0-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(ai.apiKey.trim())}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: messages.map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }]
-      })),
-      generationConfig: {
-        temperature: 0.15,
-        ...(expectJson ? { responseMimeType: 'application/json' } : {})
-      }
-    })
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Gemini HTTP ${res.status}: ${body.slice(0, 300)}`);
-  }
-  const data = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const content = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('');
-  if (!content) throw new Error('Gemini devolvió una respuesta vacía.');
-  return content;
 }
 
 function parseJsonSafely<T>(raw: string): T {
@@ -226,7 +316,10 @@ export async function testAiConnection(ai: AiConfig): Promise<{ ok: boolean; rep
     );
     return { ok: true, reply: reply.trim().slice(0, 120) };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return {
+      ok: false,
+      error: redactSecrets(err instanceof Error ? err.message : String(err), ai.apiKey)
+    };
   }
 }
 
@@ -238,15 +331,18 @@ export async function askSqlAssistant(
   skillLevel: SkillLevel,
   schemaFilter?: string
 ): Promise<AiQueryResponse> {
-  const schemaContext = serializeSchemaForPrompt(schema, userMessage, schemaFilter);
+  const safeUserMsg = (userMessage || '').slice(0, MAX_USER_MESSAGE_CHARS);
+  const schemaContext = serializeSchemaForPrompt(schema, safeUserMsg, schemaFilter);
   const dialectRule =
     schema.engine === 'sqlite'
-      ? 'Genera SQL válido para SQLite (usa LIMIT 100 al final cuando no haya agregación ni límite explícito; NO uses TOP ni dbo.).'
-      : 'Genera T-SQL válido para Microsoft SQL Server (incluye TOP 100 cuando no haya agregación ni TOP explícito, usa alias claros y nombres con esquema como dbo.Tabla).';
+      ? 'Genera SQL válido para SQLite (usa LIMIT 100 al final en SELECT cuando no haya agregación ni límite explícito; NO uses TOP ni dbo.).'
+      : 'Genera T-SQL válido para Microsoft SQL Server (incluye TOP 100 en SELECT cuando no haya agregación ni TOP explícito, usa alias claros y nombres con esquema como dbo.Tabla).';
 
   const systemPrompt = `Eres HelperSQL, un asistente experto en bases de datos SQL para un gestor de sistemas.
 Reglas estrictas:
-1. SOLO LECTURA ESTRICTA: Jamás generes INSERT, UPDATE, DELETE, DROP, TRUNCATE, ALTER, CREATE, EXEC, PRAGMA ni SELECT INTO. Si el usuario pide modificar o borrar datos, explica amablemente que la aplicación es estrictamente de solo lectura por seguridad y no generes SQL de escritura.
+1. EJECUCIÓN 100% SOLO LECTURA EN HELPERSQL:
+   - Para cualquier consulta de análisis o búsqueda de datos, genera EXCLUSIVAMENTE sentencias SELECT (o WITH ... SELECT) de solo lectura.
+   - EXCEPCIÓN DE REFERENCIA (SOLO COPIAR): ÚNICAMENTE cuando el usuario pregunte explícitamente CÓMO insertar, actualizar, eliminar o crear registros/objetos (ej. "¿cómo hago un INSERT...?", "dame el script para borrar/actualizar..."), SÍ puedes proporcionarle el script SQL de referencia adaptado a sus tablas y columnas reales (incluyendo buenas prácticas como WHERE específico o transacción de seguridad), pero DEBES aclararle en "message" que HelperSQL bloquea su ejecución directa y que el script es únicamente para copiarlo y ejecutarlo manualmente en su propia consola / SSMS.
 2. Usa ÚNICAMENTE tablas y columnas que existan exactamente en el esquema proporcionado. Nunca inventes nombres.
 3. Si la petición es ambigua y hay 2 o más tablas candidatas, pon "needsClarification": true, lista las tablas reales en "candidateTables" y pregunta brevemente cuál usar.
 4. ${dialectRule}
@@ -267,7 +363,7 @@ ${schemaContext}`;
 
   const turns: ChatTurn[] = [
     ...history.slice(-8),
-    { role: 'user', content: userMessage }
+    { role: 'user', content: safeUserMsg }
   ];
 
   const raw = await callCloudLlm(ai, systemPrompt, turns, true);
@@ -296,15 +392,16 @@ export async function explainSqlWithAi(
   skillLevel: SkillLevel,
   objectName?: string
 ): Promise<string> {
+  const safeSql = (sqlText || '').slice(0, MAX_USER_MESSAGE_CHARS);
   const systemPrompt = `Eres un tutor de SQL (T-SQL y SQLite). Explica el código SQL en español claro para nivel "${skillLevel}".
 Organiza la explicación en:
 1. Qué hace en una frase.
 2. Desglose paso a paso por cláusula.
-3. Consejos prácticos de rendimiento o buenas prácticas.`;
+3. Consejos prácticos de rendimiento o seguridad (especialmente si modifica datos).`;
 
   const prompt = objectName
-    ? `Explícame este objeto SQL (${objectName}):\n\n${sqlText}`
-    : `Explícame esta consulta SQL paso a paso:\n\n${sqlText}`;
+    ? `Explícame este objeto SQL (${objectName}):\n\n${safeSql}`
+    : `Explícame esta consulta SQL paso a paso:\n\n${safeSql}`;
 
   return callCloudLlm(ai, systemPrompt, [{ role: 'user', content: prompt }], false);
 }
@@ -316,9 +413,11 @@ export async function fixSqlErrorWithAi(
   sqlError: string,
   schemaFilter?: string
 ): Promise<AiQueryResponse> {
-  const schemaContext = serializeSchemaForPrompt(schema, `${failedSql} ${sqlError}`, schemaFilter);
+  const safeSql = (failedSql || '').slice(0, MAX_USER_MESSAGE_CHARS);
+  const safeErr = (sqlError || '').slice(0, 1500);
+  const schemaContext = serializeSchemaForPrompt(schema, `${safeSql} ${safeErr}`, schemaFilter);
   const dialect = schema.engine === 'sqlite' ? 'SQLite' : 'Microsoft SQL Server (T-SQL)';
-  const systemPrompt = `Eres un experto en ${dialect}. Corrige la consulta de SOLO LECTURA que falló basándote en el error exacto y el esquema real.
+  const systemPrompt = `Eres un experto en ${dialect}. Corrige la consulta de SOLO LECTURA (SELECT) que falló basándote en el error exacto y el esquema real. Jamás devuelvas sentencias de escritura aquí.
 Responde en JSON estricto:
 {
   "message": "Por qué falló y cómo se corrigió",
@@ -338,7 +437,7 @@ ${schemaContext}`;
     [
       {
         role: 'user',
-        content: `Consulta que falló:\n${failedSql}\n\nError del motor SQL:\n${sqlError}`
+        content: `Consulta que falló:\n${safeSql}\n\nError del motor SQL:\n${safeErr}`
       }
     ],
     true

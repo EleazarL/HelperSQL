@@ -85,7 +85,18 @@ function createWindow(): void {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: true
+    }
+  });
+
+  // Security: block arbitrary popups and external navigation inside the workbench window
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const devOrigin = process.env.VITE_DEV_SERVER_URL;
+    const allowed =
+      targetUrl.startsWith('file://') || (Boolean(devOrigin) && targetUrl.startsWith(devOrigin!));
+    if (!allowed) {
+      event.preventDefault();
     }
   });
 
