@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -66,12 +68,42 @@ jobs:
           $tag = $env:RELEASE_TAG
           $ver = $env:RELEASE_VERSION
           $title = "HelperSQL v$ver (Windows .exe)"
-          $notes = "Instalador nativo de Windows (.exe NSIS) y versión portable de HelperSQL para SQL Server y SQLite (solo lectura estricta). Detectable automáticamente desde Ajustes -> Ventana y Actualización."
+
+          $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $tag } | Select-Object -First 1)
+          if ($prevTag) {
+            $commits = git log "$prevTag..HEAD" --no-merges --pretty=format:"- %s (%h)"
+          } else {
+            $commits = git log -n 10 --no-merges --pretty=format:"- %s (%h)"
+          }
+          if (-not $commits) {
+            $commits = "- Mejoras generales y correcciones en HelperSQL v$ver."
+          }
+
+          $commitLines = ($commits -join "`n")
+          $notesBody = @(
+            "## Novedades en HelperSQL v$ver"
+            ""
+            "### Cambios incluidos en esta versión"
+            $commitLines
+            ""
+            "---"
+            ""
+            "### Descargas para Windows (x64)"
+            "- **Instalador Windows:** ``HelperSQL-Setup-$ver.exe`` (con actualización silenciosa y reinicio automático)."
+            "- **Versión Portable:** ``HelperSQL-Portable-$ver.exe`` (sin instalación)."
+            ""
+            "> Si ya tienes instalado **HelperSQL**, puedes actualizar directo desde **Configuración → General y Actualizaciones → Verificar actualizaciones**."
+            "> Consulta el historial completo en [CHANGELOG.md](https://github.com/EleazarL/HelperSQL/blob/main/CHANGELOG.md)."
+          ) -join "`n"
+
+          $notesFile = "release/RELEASE_NOTES.md"
+          Set-Content -Path $notesFile -Value $notesBody -Encoding UTF8
+
           $files = Get-ChildItem -Path release -Filter *.exe | ForEach-Object { $_.FullName }
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release edit $tag --title $title --notes $notes --latest
+            gh release edit $tag --title $title --notes-file $notesFile --latest
             gh release upload $tag $files --clobber
           } else {
-            gh release create $tag $files --title $title --notes $notes --latest
+            gh release create $tag $files --title $title --notes-file $notesFile --latest
           }

@@ -1,0 +1,44 @@
+# Historial de cambios — HelperSQL
+
+Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan en este archivo y en la pestaña [Releases](https://github.com/EleazarL/HelperSQL/releases).
+
+---
+
+## v1.2.6 — Actualizaciones silenciosas con reinicio automático
+
+### Novedades
+- **Actualización sin asistente (1 clic y reinicio):** al actualizar desde la aplicación, el instalador ahora se ejecuta en modo silencioso (`--updated /S --force-run`), omitiendo los pasos de *"Siguiente → Instalar"* y reiniciando HelperSQL automáticamente al terminar.
+- **Estado claro en Configuración:** el botón de actualización muestra el progreso en vivo (`Actualizar y reiniciar a vX.Y.Z`) y conserva tus sesiones, conexiones y favoritos intactos.
+
+---
+
+## v1.2.5 — Sesiones constantes, Diagrama ER responsive y nueva interfaz limpia
+
+### Novedades y mejoras
+- **Sesiones persistentes por base de datos o esquema:** las sesiones ahora permanecen guardadas de forma constante en la app (incluso al cerrar pestañas o reiniciar Windows). Cerrar una pestaña (`✕`) solo la oculta; solo se borra al eliminarla explícitamente desde el menú **Sesiones**.
+- **Esquema Real y Diagrama ER separados por sesión:** barra global de sesiones compartida entre Chat, Esquema y Diagrama ER, con estado aislado por sesión (filtros, tablas seleccionadas, relaciones FK y zoom).
+- **Diagrama ER ultra-responsive:** se adapta dinámicamente al tamaño de la ventana (`ResizeObserver`), incluye ajuste automático (**Ajustar**), arrastrar (*pan*), zoom (`Ctrl + Rueda`), conectores curvos Bézier y vista **Compacto** ideal para ventanas estrechas.
+- **Chat en lenguaje natural puro:** se eliminaron todos los comandos `/` y el selector de nivel (*Principiante / Intermedio / Experto*) para una conversación directa y sin fricción.
+- **Recetario SQL / T-SQL libre con ⭐ Mis favoritos:** funciona de forma independiente sin conectar una BD, permite marcar recetas favoritas con estrella y guardar consultas SQL personalizadas del chat directamente en el Recetario. Se eliminó la vista redundante de *Favoritos y Auditoría*.
+- **Configuración en la barra lateral izquierda:** vista integrada y adaptable al pie de la barra izquierda, con botón **Verificar actualizaciones** y aviso verde automático cuando hay nueva versión.
+- **Ventana 100% nativa de Windows:** se quitaron las opciones manuales de acomodo en esquinas para aprovechar el acomodo nativo de Windows manteniendo toda la interfaz responsive.
+- **Plugins DBA:** marcados en estado **Próximamente** para futuras versiones.
+
+---
+
+## v1.1.4 — Multi-BD, soporte SQLite local, Recetario y actualizador desde GitHub
+
+### Novedades
+- Soporte real de lectura en memoria para archivos **SQLite** (`.db`, `.sqlite`, `.sqlite3`) y escaneo de carpetas completas.
+- Múltiples conexiones simultáneas entre **SQL Server** y **SQLite**.
+- Nuevo **Recetario SQL / T-SQL** buscable y clasificado por categorías con recetas más populares.
+- Ventana compacta desde `320×360` y verificación/descarga de actualizaciones desde GitHub Releases.
+
+---
+
+## v1.0.0 — Lanzamiento inicial de HelperSQL
+
+### Novedades
+- Aplicación de escritorio nativa para Windows (instalador NSIS y ejecutable portable `.exe`) flotante sobre SSMS con atajo global `Ctrl + Shift + Espacio`.
+- Conexión real a **SQL Server** (`mssql` con autenticación SQL y Windows NTLM) en **modo solo lectura estricto** con validación AST.
+- Asistente con IA en la nube (**OpenAI**, **Azure OpenAI** y **Google Gemini**), explicación por palabra clave (`?`), explorador de esquema, buscador de relaciones FK, Diagrama ER exportable a SVG y credenciales cifradas con Windows DPAPI.
