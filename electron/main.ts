@@ -47,8 +47,14 @@ let lastUpdateCheckAt = 0;
 let autoUpdatingNow = false;
 let latestDetectedUpdate: UpdateCheckResult | null = null;
 
+const IS_BETA_BUILD = /beta|preview/i.test(app.getVersion());
+const APP_DISPLAY_NAME = IS_BETA_BUILD ? 'HelperSQL Beta' : 'HelperSQL';
+
 function getIconPath(): string {
+  const iconFile = IS_BETA_BUILD ? 'icon-beta.png' : 'icon.png';
   const candidates = [
+    path.join(__dirname, '..', 'build', iconFile),
+    path.join(process.resourcesPath || '', 'build', iconFile),
     path.join(__dirname, '..', 'build', 'icon.png'),
     path.join(process.resourcesPath || '', 'build', 'icon.png')
   ];
@@ -69,6 +75,7 @@ function createWindow(): void {
     height: bounds.height,
     minWidth: 320,
     minHeight: 360,
+    title: APP_DISPLAY_NAME,
     frame: false,
     alwaysOnTop: settings.alwaysOnTop,
     backgroundColor: '#111215',
@@ -123,12 +130,16 @@ function toggleWindowVisibility(): void {
 function createTray(): void {
   const icon = nativeImage.createFromPath(getIconPath());
   tray = new Tray(icon.resize({ width: 16, height: 16 }));
-  tray.setToolTip('HelperSQL — Asistente SQL Server & SQLite (Solo Lectura)');
+  tray.setToolTip(
+    IS_BETA_BUILD
+      ? 'HelperSQL Beta — Canal Vista Previa SQL Server & SQLite (Solo Lectura)'
+      : 'HelperSQL — Asistente SQL Server & SQLite (Solo Lectura)'
+  );
 
   const rebuildMenu = () => {
     const settings = store.loadSettings();
     const menu = Menu.buildFromTemplate([
-      { label: 'Mostrar / Ocultar HelperSQL', click: () => toggleWindowVisibility() },
+      { label: `Mostrar / Ocultar ${APP_DISPLAY_NAME}`, click: () => toggleWindowVisibility() },
       {
         label: 'Siempre encima (sobre SSMS)',
         type: 'checkbox',
@@ -142,7 +153,7 @@ function createTray(): void {
       },
       { type: 'separator' },
       {
-        label: 'Salir de HelperSQL',
+        label: `Salir de ${APP_DISPLAY_NAME}`,
         click: () => {
           isQuitting = true;
           app.quit();
@@ -160,7 +171,10 @@ function registerShortcut(accelerator: string): void {
   globalShortcut.unregisterAll();
   const combo = accelerator?.trim() || 'CommandOrControl+Shift+Space';
   try {
-    globalShortcut.register(combo, () => toggleWindowVisibility());
+    const ok = globalShortcut.register(combo, () => toggleWindowVisibility());
+    if (!ok && IS_BETA_BUILD) {
+      globalShortcut.register('CommandOrControl+Shift+B', () => toggleWindowVisibility());
+    }
   } catch {
     // ignore invalid shortcut
   }
@@ -461,6 +475,12 @@ function registerIpcHandlers(): void {
   });
 }
 
+if (IS_BETA_BUILD) {
+  // Isolate Beta profile & single-instance lock so HelperSQL Stable and
+  // HelperSQL Beta run side-by-side simultaneously with 2 separate icons.
+  app.setPath('userData', path.join(app.getPath('appData'), 'helpersql-beta'));
+}
+
 const singleLock = app.requestSingleInstanceLock();
 if (!singleLock) {
   app.quit();
@@ -475,7 +495,7 @@ if (!singleLock) {
 
   app.whenReady().then(() => {
     if (process.platform === 'win32') {
-      app.setAppUserModelId('com.helpersql.desktop');
+      app.setAppUserModelId(IS_BETA_BUILD ? 'com.helpersql.beta' : 'com.helpersql.desktop');
     }
     store = new StoreService();
     registerIpcHandlers();
