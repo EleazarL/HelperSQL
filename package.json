@@ -62,10 +62,10 @@
           "arch": ["x64"]
         }
       ],
-      "icon": "build/icon.ico",
-      "artifactName": "SQL-Copilot-${version}-${target}.${ext}"
+      "icon": "build/icon.ico"
     },
     "nsis": {
+      "artifactName": "SQL-Copilot-Setup-${version}.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
@@ -73,6 +73,9 @@
       "createStartMenuShortcut": true,
       "shortcutName": "SQL Copilot",
       "uninstallDisplayName": "SQL Copilot para SQL Server"
+    },
+    "portable": {
+      "artifactName": "SQL-Copilot-Portable-${version}.${ext}"
     }
   }
 }

@@ -22,7 +22,7 @@ Aplicación de escritorio nativa para Windows (`.exe` instalable) diseñada como
 
 Cada cambio en `main` compila automáticamente en un servidor Windows de GitHub Actions:
 
-1. Entra a la pestaña **Releases** de este repositorio y descarga **`SQL-Copilot-1.0.0-nsis.exe`** (instalador completo con acceso directo) o **`SQL-Copilot-1.0.0-portable.exe`** (sin instalación).
+1. Entra a la pestaña **Releases** de este repositorio y descarga **`SQL-Copilot-Setup-1.0.0.exe`** (instalador completo con acceso directo) o **`SQL-Copilot-Portable-1.0.0.exe`** (sin instalación).
 2. Ejecútalo en tu Windows 10/11.
 3. Abre **Ajustes (⚙)** en la barra superior para agregar tu servidor SQL Server y tu API Key de IA (OpenAI, Azure OpenAI o Gemini).
 
