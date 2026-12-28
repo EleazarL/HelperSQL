@@ -170,6 +170,8 @@ export interface UpdateCheckResult {
   currentVersion: string;
   latestVersion: string;
   hasUpdate: boolean;
+  isBeta?: boolean;
+  isDowngradeToStable?: boolean;
   releaseUrl: string;
   releaseNotes: string;
   downloadUrl?: string;
@@ -186,6 +188,7 @@ export interface ReleaseNoteEntry {
   publishedAt: string;
   url: string;
   isLatest: boolean;
+  prerelease?: boolean;
 }
 
 export interface AppSettings {
@@ -199,6 +202,7 @@ export interface AppSettings {
   alwaysOnTop: boolean;
   launchOnStartup: boolean;
   autoUpdate: boolean;
+  includeBetaUpdates: boolean;
   lastSeenReleaseVersion: string;
   chatFontSize: number;
   maxRows: number;

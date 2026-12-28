@@ -2,7 +2,10 @@ import { app, shell } from 'electron';
 import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import { compareSemver, isPrereleaseVersion } from './semver';
 import { ReleaseNoteEntry, UpdateCheckResult } from './types';
+
+export { compareSemver, isPrereleaseVersion };
 
 const REPO_OWNER = 'EleazarL';
 const REPO_NAME = 'HelperSQL';
@@ -24,67 +27,104 @@ interface GithubReleaseResponse {
   assets?: GithubReleaseAsset[];
 }
 
-export function compareSemver(a: string, b: string): number {
-  const clean = (v: string) =>
-    v
-      .replace(/^v/i, '')
-      .split('-')[0]
-      .split('.')
-      .map((n) => parseInt(n, 10) || 0);
-  const pa = clean(a);
-  const pb = clean(b);
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i++) {
-    const va = pa[i] || 0;
-    const vb = pb[i] || 0;
-    if (va > vb) return 1;
-    if (va < vb) return -1;
-  }
-  return 0;
+function pickPreferredAsset(
+  assets: GithubReleaseAsset[],
+  isPortable: boolean
+): GithubReleaseAsset | undefined {
+  return isPortable
+    ? assets.find((a) => /portable.*\.exe$/i.test(a.name)) ||
+        assets.find((a) => /\.exe$/i.test(a.name))
+    : assets.find((a) => /setup.*\.exe$/i.test(a.name)) ||
+        assets.find((a) => /\.exe$/i.test(a.name));
 }
 
-export async function checkForGithubUpdate(): Promise<UpdateCheckResult> {
+export async function checkForGithubUpdate(includeBeta = false): Promise<UpdateCheckResult> {
   const currentVersion = app.getVersion();
+  const currentIsBeta = isPrereleaseVersion(currentVersion);
   const isPortable = Boolean(process.env.PORTABLE_EXECUTABLE_DIR);
   const fallbackUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`;
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': `HelperSQL/${currentVersion}`
+  };
 
   try {
-    const res = await fetch(
-      `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`,
-      {
-        headers: {
-          Accept: 'application/vnd.github+json',
-          'User-Agent': `HelperSQL/${currentVersion}`
+    let chosen: GithubReleaseResponse | null = null;
+
+    if (includeBeta) {
+      const res = await fetch(
+        `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=15`,
+        { headers }
+      );
+      if (!res.ok) {
+        return {
+          currentVersion,
+          latestVersion: currentVersion,
+          hasUpdate: false,
+          releaseUrl: fallbackUrl,
+          releaseNotes: '',
+          isPortable,
+          error: `GitHub respondió HTTP ${res.status}`
+        };
+      }
+      const list = ((await res.json()) as GithubReleaseResponse[]).filter((r) => !r.draft);
+      for (const rel of list) {
+        const relVer = (rel.tag_name || '').replace(/^v/i, '');
+        if (!relVer) continue;
+        if (!chosen) {
+          chosen = rel;
+        } else {
+          const bestVer = (chosen.tag_name || '').replace(/^v/i, '');
+          if (compareSemver(relVer, bestVer) > 0) {
+            chosen = rel;
+          }
         }
       }
-    );
-    if (!res.ok) {
-      return {
-        currentVersion,
-        latestVersion: currentVersion,
-        hasUpdate: false,
-        releaseUrl: fallbackUrl,
-        releaseNotes: '',
-        isPortable,
-        error: `GitHub respondió HTTP ${res.status}`
-      };
+      if (!chosen) {
+        return {
+          currentVersion,
+          latestVersion: currentVersion,
+          hasUpdate: false,
+          releaseUrl: fallbackUrl,
+          releaseNotes: '',
+          isPortable
+        };
+      }
+    } else {
+      const res = await fetch(
+        `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`,
+        { headers }
+      );
+      if (!res.ok) {
+        return {
+          currentVersion,
+          latestVersion: currentVersion,
+          hasUpdate: false,
+          releaseUrl: fallbackUrl,
+          releaseNotes: '',
+          isPortable,
+          error: `GitHub respondió HTTP ${res.status}`
+        };
+      }
+      chosen = (await res.json()) as GithubReleaseResponse;
     }
 
-    const data = (await res.json()) as GithubReleaseResponse;
-    const latestVersion = (data.tag_name || '').replace(/^v/i, '') || currentVersion;
-    const hasUpdate = compareSemver(latestVersion, currentVersion) > 0;
+    const latestVersion = (chosen.tag_name || '').replace(/^v/i, '') || currentVersion;
+    const cmp = compareSemver(latestVersion, currentVersion);
+    const hasUpdate = cmp > 0;
+    const isBeta = Boolean(chosen.prerelease) || isPrereleaseVersion(latestVersion);
+    const isDowngradeToStable = !includeBeta && currentIsBeta && !hasUpdate && cmp < 0;
 
-    const assets = data.assets || [];
-    const preferredAsset = isPortable
-      ? assets.find((a) => /portable.*\.exe$/i.test(a.name)) || assets.find((a) => /\.exe$/i.test(a.name))
-      : assets.find((a) => /setup.*\.exe$/i.test(a.name)) || assets.find((a) => /\.exe$/i.test(a.name));
+    const preferredAsset = pickPreferredAsset(chosen.assets || [], isPortable);
 
     return {
       currentVersion,
       latestVersion,
       hasUpdate,
-      releaseUrl: data.html_url || fallbackUrl,
-      releaseNotes: (data.body || '').trim(),
+      isBeta,
+      isDowngradeToStable,
+      releaseUrl: chosen.html_url || fallbackUrl,
+      releaseNotes: (chosen.body || '').trim(),
       downloadUrl: preferredAsset?.browser_download_url,
       assetName: preferredAsset?.name,
       isPortable
@@ -102,14 +142,14 @@ export async function checkForGithubUpdate(): Promise<UpdateCheckResult> {
   }
 }
 
-export async function fetchGithubReleaseNotes(): Promise<{
+export async function fetchGithubReleaseNotes(includeBeta = false): Promise<{
   releases: ReleaseNoteEntry[];
   error?: string;
 }> {
   const currentVersion = app.getVersion();
   try {
     const res = await fetch(
-      `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=10`,
+      `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=15`,
       {
         headers: {
           Accept: 'application/vnd.github+json',
@@ -121,16 +161,18 @@ export async function fetchGithubReleaseNotes(): Promise<{
       return { releases: [], error: `GitHub respondió HTTP ${res.status}` };
     }
     const list = (await res.json()) as GithubReleaseResponse[];
-    const published = list.filter((r) => !r.draft);
+    const published = list.filter((r) => !r.draft && (includeBeta || !r.prerelease));
+    const latestStableTag = published.find((r) => !r.prerelease)?.tag_name || '';
     return {
-      releases: published.map((r, idx) => ({
+      releases: published.map((r) => ({
         tagName: r.tag_name || '',
         version: (r.tag_name || '').replace(/^v/i, ''),
         title: r.name || r.tag_name || 'Release',
         body: (r.body || '').trim(),
         publishedAt: r.published_at || '',
         url: r.html_url || `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`,
-        isLatest: idx === 0
+        isLatest: Boolean(!r.prerelease && r.tag_name === latestStableTag),
+        prerelease: Boolean(r.prerelease) || isPrereleaseVersion(r.tag_name || '')
       }))
     };
   } catch (err) {
