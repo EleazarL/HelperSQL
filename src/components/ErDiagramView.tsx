@@ -4,9 +4,9 @@ import {
   Download,
   LayoutGrid,
   Maximize,
-  MessageSquare,
   Network,
   Search,
+  TerminalSquare,
   ZoomIn,
   ZoomOut
 } from 'lucide-react';
@@ -150,7 +150,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
       Math.max(1, visibleTables.length <= 2 ? visibleTables.length : Math.ceil(Math.sqrt(visibleTables.length)))
     );
 
-    const boxW = isTiny ? 180 : 205;
+    const boxW = isTiny ? 180 : 208;
     const maxColsShown = isTiny ? 5 : 6;
     const gapX = isTiny ? 34 : 52;
     const gapY = isTiny ? 28 : 38;
@@ -204,7 +204,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
 
   if (!schema || !sessionId) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6 text-xs text-slate-400 text-center">
+      <div className="flex-1 flex items-center justify-center p-6 text-xs text-ink-secondary text-center bg-canvas">
         Selecciona o crea una sesión arriba para visualizar el Diagrama ER real de esa base de datos.
       </div>
     );
@@ -299,39 +299,45 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0 p-2 sm:p-3 space-y-2 text-xs bg-slate-950">
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 p-2.5 sm:p-3 space-y-2.5 text-xs bg-canvas">
       {/* Compact Responsive Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-line-subtle shrink-0">
         <div className="min-w-0">
-          <h2 className="font-semibold text-sm text-slate-100 truncate">
-            Diagrama ER — {sessionTitle || schema.database}
-          </h2>
-          <p className="text-[11px] text-slate-400 truncate">
-            {visibleTables.length} de {scopedTables.length} tablas · {visibleFks.length} FKs
+          <div className="flex items-center gap-1.5">
+            <Network className="w-4 h-4 text-copper-400 shrink-0" />
+            <h2 className="font-semibold text-sm text-ink-primary truncate">
+              Diagrama ER — {sessionTitle || schema.database}
+            </h2>
+          </div>
+          <p className="text-[11px] font-mono text-ink-secondary truncate mt-0.5 tabular-nums">
+            <span className="text-ink-primary">{visibleTables.length}</span>/{scopedTables.length} tablas ·{' '}
+            <span className="text-ink-primary">{visibleFks.length}</span> FKs
             {schemaFilter ? ` · [${schemaFilter}]` : ''}
           </p>
         </div>
 
-        {/* Responsive Controls Row */}
-        <div className="flex flex-wrap items-center gap-1">
-          <div className="flex items-center gap-1 bg-slate-900 border border-slate-700 focus-within:border-sky-500 rounded px-2 py-1">
-            <Search className="w-3 h-3 text-slate-400 shrink-0" />
+        {/* Responsive HUD Controls */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 bg-code border border-line-strong focus-within:border-copper-500 rounded-md px-2 py-1 transition-colors">
+            <Search className="w-3 h-3 text-ink-muted shrink-0" />
             <input
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
               placeholder="Filtrar..."
-              className="bg-transparent text-slate-100 placeholder-slate-500 focus:outline-none w-20 sm:w-28 text-[11px]"
+              className="bg-transparent text-ink-primary placeholder-ink-muted focus:outline-none w-20 sm:w-28 text-[11px]"
             />
           </div>
 
           {/* Mode Toggle: Visual Map vs Compact Cards */}
-          <div className="inline-flex rounded bg-slate-900 border border-slate-700 p-0.5">
+          <div className="inline-flex rounded-md bg-code border border-line-subtle p-0.5">
             <button
               onClick={() => setMode('map')}
               title="Vista mapa visual ER"
-              className={`px-1.5 py-0.5 rounded inline-flex items-center gap-1 cursor-pointer ${
-                mode === 'map' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              className={`px-2 py-0.5 rounded inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                mode === 'map'
+                  ? 'bg-copper-500 text-canvas font-semibold'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
               <Network className="w-3 h-3" />
@@ -340,8 +346,10 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
             <button
               onClick={() => setMode('cards')}
               title="Vista compacta ideal para ventanas estrechas"
-              className={`px-1.5 py-0.5 rounded inline-flex items-center gap-1 cursor-pointer ${
-                mode === 'cards' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              className={`px-2 py-0.5 rounded inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                mode === 'cards'
+                  ? 'bg-copper-500 text-canvas font-semibold'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
               <LayoutGrid className="w-3 h-3" />
@@ -356,7 +364,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                   setFitMode(false);
                   setZoom(Math.max(0.3, +(effectiveScale - 0.15).toFixed(2)));
                 }}
-                className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                className="p-1.5 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary cursor-pointer transition-colors"
                 title="Alejar"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
@@ -366,10 +374,10 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                   setFitMode(true);
                   setZoom(1);
                 }}
-                className={`px-1.5 py-1 rounded text-[11px] inline-flex items-center gap-1 cursor-pointer ${
+                className={`px-2 py-1 rounded-md text-[11px] inline-flex items-center gap-1 cursor-pointer border transition-colors ${
                   fitMode
-                    ? 'bg-sky-600/25 border border-sky-500/50 text-sky-200'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                    ? 'bg-copper-500/15 border-copper-500/45 text-copper-300 font-medium'
+                    : 'bg-elevated hover:bg-hover border-line-subtle text-ink-primary'
                 }`}
                 title="Ajustar diagrama al ancho de ventana"
               >
@@ -381,7 +389,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                   setFitMode(false);
                   setZoom(Math.min(2, +(effectiveScale + 0.15).toFixed(2)));
                 }}
-                className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                className="p-1.5 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary cursor-pointer transition-colors"
                 title="Acercar"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
@@ -389,7 +397,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
               <button
                 onClick={handleExportSvg}
                 title="Exportar diagrama como SVG"
-                className="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-md bg-copper-500 hover:bg-copper-400 text-canvas font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">SVG</span>
@@ -408,12 +416,12 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
           onMouseUp={stopPan}
           onMouseLeave={stopPan}
           onWheel={handleWheel}
-          className={`flex-1 bg-slate-900/50 border border-slate-800 rounded-lg overflow-auto p-1.5 min-h-0 select-none ${
+          className={`flex-1 workbench-dot-canvas border border-line-subtle rounded-lg overflow-auto p-2 min-h-0 select-none ${
             isPanning ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
           {visibleTables.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-slate-400 p-4 text-center">
+            <div className="h-full flex items-center justify-center text-ink-secondary p-4 text-center">
               No hay tablas que coincidan con &quot;{filterText}&quot;.
             </div>
           ) : (
@@ -423,9 +431,10 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
               width={Math.round(layout.totalW * effectiveScale)}
               height={Math.round(layout.totalH * effectiveScale)}
               viewBox={`0 0 ${layout.totalW} ${layout.totalH}`}
-              className="bg-slate-950 rounded mx-auto block"
+              className="rounded mx-auto block"
+              style={{ backgroundColor: '#0D0E11' }}
             >
-              {/* Curved FK edges between table box edges */}
+              {/* Curved FK edges in Graphite & Copper */}
               {visibleFks.map((fk, fkIdx) => {
                 const p1 = layout.positions.get(fk.fromFullName);
                 const p2 = layout.positions.get(fk.toFullName);
@@ -470,22 +479,22 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                     <path
                       d={d}
                       fill="none"
-                      stroke={hi ? '#38bdf8' : '#334155'}
-                      strokeWidth={hi && selectedTable ? 2.4 : 1.4}
-                      strokeOpacity={hi ? 0.85 : 0.22}
+                      stroke={hi ? '#E59A3C' : '#343844'}
+                      strokeWidth={hi && selectedTable ? 2.2 : 1.4}
+                      strokeOpacity={hi ? 0.85 : 0.25}
                     />
                     <circle
                       cx={x2}
                       cy={y2}
                       r={hi && selectedTable ? 3.5 : 2.5}
-                      fill={hi ? '#fbbf24' : '#334155'}
-                      fillOpacity={hi ? 0.9 : 0.3}
+                      fill={hi ? '#10B981' : '#343844'}
+                      fillOpacity={hi ? 0.95 : 0.35}
                     />
                   </g>
                 );
               })}
 
-              {/* Table boxes */}
+              {/* Table Entity Nodes */}
               {layout.ordered.map((t) => {
                 const pos = layout.positions.get(t.fullName);
                 if (!pos) return null;
@@ -507,38 +516,53 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                       y={pos.y}
                       width={pos.w}
                       height={pos.h}
-                      rx={8}
-                      fill="#0f172a"
-                      stroke={isSel ? '#38bdf8' : '#334155'}
-                      strokeWidth={isSel ? 2.4 : 1.2}
+                      rx={6}
+                      fill="#17191E"
+                      stroke={isSel ? '#E59A3C' : '#343844'}
+                      strokeWidth={isSel ? 2.2 : 1.2}
                     />
-                    <rect x={pos.x} y={pos.y} width={pos.w} height={26} rx={8} fill="#1e293b" />
+                    <rect
+                      x={pos.x}
+                      y={pos.y}
+                      width={pos.w}
+                      height={26}
+                      rx={6}
+                      fill={isSel ? '#241F1A' : '#1E2128'}
+                    />
+                    <line
+                      x1={pos.x}
+                      y1={pos.y + 26}
+                      x2={pos.x + pos.w}
+                      y2={pos.y + 26}
+                      stroke={isSel ? '#E59A3C' : '#262932'}
+                      strokeWidth="1"
+                    />
                     <text
                       x={pos.x + 9}
                       y={pos.y + 17}
                       fontSize="11.5"
-                      fontWeight="700"
-                      fill="#f8fafc"
-                      fontFamily="Segoe UI, sans-serif"
+                      fontWeight="600"
+                      fill="#F3F4F6"
+                      fontFamily="JetBrains Mono, Consolas, monospace"
                     >
                       {title.length > maxChars ? `${title.slice(0, maxChars - 1)}…` : title}
                     </text>
                     {t.columns.slice(0, layout.maxColsShown).map((c, idx) => {
                       const prefix = c.isPrimaryKey ? 'PK ' : c.isForeignKey ? 'FK ' : '· ';
                       const fill = c.isPrimaryKey
-                        ? '#38bdf8'
+                        ? '#E59A3C'
                         : c.isForeignKey
-                        ? '#fbbf24'
-                        : '#94a3b8';
+                        ? '#34D399'
+                        : '#A1A7B5';
                       const colLabel = `${prefix}${c.name}`;
                       return (
                         <text
                           key={c.name}
                           x={pos.x + 9}
                           y={pos.y + 43 + idx * 17}
-                          fontSize="11"
+                          fontSize="10.8"
                           fill={fill}
-                          fontFamily="Consolas, monospace"
+                          fontFamily="JetBrains Mono, Consolas, monospace"
                         >
                           {colLabel.length > maxChars
                             ? `${colLabel.slice(0, maxChars - 1)}…`
@@ -550,9 +574,9 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                       <text
                         x={pos.x + 9}
                         y={pos.y + 43 + layout.maxColsShown * 17}
-                        fontSize="10.5"
-                        fill="#64748b"
-                        fontFamily="Segoe UI, sans-serif"
+                        fontSize="10"
+                        fill="#6E7485"
+                        fontFamily="IBM Plex Sans, Segoe UI, sans-serif"
                       >
                         +{t.columns.length - layout.maxColsShown} columnas más
                       </text>
@@ -567,7 +591,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
         /* Ultra-Compact Responsive Card Mode (ideal for 320px corner windows) */
         <div
           ref={scrollRef}
-          className="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 content-start min-h-0 pr-0.5"
+          className="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 content-start min-h-0 pr-0.5"
         >
           {layout.ordered.map((t) => {
             const isSel = selectedTable === t.fullName;
@@ -580,17 +604,17 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                 onClick={() =>
                   setSelectedTable((cur) => (cur === t.fullName ? null : t.fullName))
                 }
-                className={`p-2.5 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
+                className={`p-3 rounded-lg border transition-all cursor-pointer space-y-2 ${
                   isSel
-                    ? 'bg-sky-950/40 border-sky-400'
-                    : 'bg-slate-900 border-slate-800 hover:border-slate-600'
+                    ? 'bg-elevated border-copper-500'
+                    : 'bg-panel border-line-subtle hover:border-line-strong'
                 } ${dim ? 'opacity-40' : 'opacity-100'}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-semibold text-sky-300 truncate">
+                  <span className="font-mono font-semibold text-ink-primary truncate">
                     {labelOf(t)}
                   </span>
-                  <span className="text-[10px] text-slate-400 shrink-0">
+                  <span className="text-[10px] font-mono text-ink-muted shrink-0 tabular-nums">
                     {t.columns.length} cols
                   </span>
                 </div>
@@ -602,8 +626,8 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                         key={c.name}
                         className={`px-1.5 py-0.5 rounded font-mono text-[10px] ${
                           c.isPrimaryKey
-                            ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                            : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                            ? 'bg-copper-500/15 text-copper-300 border border-copper-500/35'
+                            : 'bg-jade-500/15 text-jade-300 border border-jade-500/35'
                         }`}
                       >
                         {c.isPrimaryKey ? 'PK' : 'FK'} {c.name}
@@ -611,11 +635,11 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                     ))}
                 </div>
                 {(outFks.length > 0 || inFks.length > 0) && (
-                  <div className="pt-1 border-t border-slate-800/80 flex flex-wrap gap-1 text-[10px]">
+                  <div className="pt-1.5 border-t border-line-subtle flex flex-wrap gap-1 text-[10px]">
                     {outFks.map((fk, i) => (
                       <span
                         key={`o-${i}`}
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-950 text-amber-300 font-mono"
+                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-code border border-line-subtle text-jade-300 font-mono"
                       >
                         <ArrowRight className="w-2.5 h-2.5" />
                         {shortNameOf(fk.toFullName)}
@@ -624,7 +648,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                     {inFks.map((fk, i) => (
                       <span
                         key={`i-${i}`}
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-950 text-sky-300 font-mono"
+                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-code border border-line-subtle text-copper-300 font-mono"
                       >
                         ← {shortNameOf(fk.fromFullName)}
                       </span>
@@ -638,19 +662,19 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
       )}
 
       {/* Compact Inspector Footer */}
-      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div className="px-3 py-2 rounded-lg bg-panel border border-line-subtle flex flex-wrap items-center justify-between gap-2 shrink-0">
         {selectedTable ? (
           <>
             <div className="min-w-0 flex-1">
-              <div className="text-slate-300 truncate">
+              <div className="text-ink-secondary truncate">
                 Tabla:{' '}
-                <strong className="font-mono text-sky-300">{shortNameOf(selectedTable)}</strong>
-                <span className="text-slate-500 ml-1.5">
+                <strong className="font-mono text-copper-300">{shortNameOf(selectedTable)}</strong>
+                <span className="text-ink-muted font-mono ml-1.5">
                   ({selectedRelations.length} relación{selectedRelations.length === 1 ? '' : 'es'})
                 </span>
               </div>
               {selectedRelations.length > 0 && (
-                <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                <div className="text-[10px] font-mono text-ink-muted truncate mt-0.5">
                   {selectedRelations
                     .slice(0, 4)
                     .map((r) => `${r.dir === 'out' ? '→' : '←'} ${shortNameOf(r.other)}`)
@@ -661,7 +685,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={() => setSelectedTable(null)}
-                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                className="px-2.5 py-1 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-secondary hover:text-ink-primary cursor-pointer transition-colors"
               >
                 Limpiar
               </button>
@@ -671,16 +695,16 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                     `Explícame las relaciones de la tabla ${shortNameOf(selectedTable)} y muéstrame una consulta ejemplo`
                   )
                 }
-                className="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-md bg-copper-500 hover:bg-copper-400 text-canvas font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
-                <MessageSquare className="w-3 h-3" />
+                <TerminalSquare className="w-3 h-3" />
                 Consultar
               </button>
             </div>
           </>
         ) : (
-          <span className="text-[11px] text-slate-400">
-            Toca una tabla para resaltar sus FKs · Arrastra para mover · Ctrl+Rueda para zoom.
+          <span className="text-[11px] font-mono text-ink-muted">
+            Clic en una tabla para resaltar sus FKs · Arrastra para mover · Ctrl+Rueda para zoom.
           </span>
         )}
       </div>
