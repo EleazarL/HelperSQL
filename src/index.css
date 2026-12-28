@@ -67,19 +67,21 @@ kbd,
   -webkit-app-region: no-drag;
 }
 
-.kbd-key {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1px 5px;
-  border-radius: 4px;
-  border: 1px solid var(--border-strong);
-  background-color: var(--bg-code);
-  color: var(--text-secondary);
-  font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 10px;
-  line-height: 1.4;
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+@layer components {
+  .kbd-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-code);
+    color: var(--text-secondary);
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 10px;
+    line-height: 1.4;
+    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  }
 }
 
 .workbench-dot-canvas {
