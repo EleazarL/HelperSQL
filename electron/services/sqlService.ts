@@ -8,12 +8,18 @@ import {
   SqlConnectionConfig,
   TableMeta
 } from './types';
+import { SqliteConnectionHandle } from './sqliteService';
 import { validateReadOnlySql } from './sqlValidator';
 
-export class SqlServerService {
-  private pool: sql.ConnectionPool | null = null;
-  private activeConfig: SqlConnectionConfig | null = null;
-  private cachedSchema: DatabaseSchema | null = null;
+interface ActiveConnectionEntry {
+  config: SqlConnectionConfig;
+  schema: DatabaseSchema;
+  mssqlPool?: sql.ConnectionPool;
+  sqliteHandle?: SqliteConnectionHandle;
+}
+
+export class DatabaseManager {
+  private connections = new Map<string, ActiveConnectionEntry>();
 
   private buildMssqlConfig(cfg: SqlConnectionConfig, timeoutSec = 30): sql.config {
     let serverHost = cfg.server.trim();
@@ -31,7 +37,7 @@ export class SqlServerService {
       connectionTimeout: 15000,
       requestTimeout: Math.max(5, timeoutSec) * 1000,
       pool: {
-        max: 5,
+        max: 4,
         min: 0,
         idleTimeoutMillis: 30000
       },
@@ -65,6 +71,20 @@ export class SqlServerService {
   }
 
   async testConnection(cfg: SqlConnectionConfig): Promise<{ ok: boolean; version?: string; error?: string }> {
+    if (cfg.engine === 'sqlite') {
+      try {
+        const handle = await SqliteConnectionHandle.open(cfg);
+        const schema = handle.introspectSchema();
+        handle.close();
+        return {
+          ok: true,
+          version: `SQLite (${schema.database} · ${schema.tables.length} tabla(s))`
+        };
+      } catch (err) {
+        return { ok: false, error: formatSqlError(err) };
+      }
+    }
+
     let tempPool: sql.ConnectionPool | null = null;
     try {
       tempPool = new sql.ConnectionPool(this.buildMssqlConfig(cfg, 15));
@@ -82,42 +102,62 @@ export class SqlServerService {
   }
 
   async connect(cfg: SqlConnectionConfig, timeoutSec = 30): Promise<DatabaseSchema> {
-    await this.disconnect();
-    const pool = new sql.ConnectionPool(this.buildMssqlConfig(cfg, timeoutSec));
-    await pool.connect();
-    this.pool = pool;
-    this.activeConfig = cfg;
-    return this.introspectSchema();
-  }
+    await this.disconnect(cfg.id);
 
-  async disconnect(): Promise<void> {
-    if (this.pool) {
-      await this.pool.close().catch(() => {});
-      this.pool = null;
+    if (cfg.engine === 'sqlite') {
+      const sqliteHandle = await SqliteConnectionHandle.open(cfg);
+      const schema = sqliteHandle.introspectSchema();
+      this.connections.set(cfg.id, { config: cfg, schema, sqliteHandle });
+      return schema;
     }
-    this.activeConfig = null;
-    this.cachedSchema = null;
+
+    const mssqlPool = new sql.ConnectionPool(this.buildMssqlConfig(cfg, timeoutSec));
+    await mssqlPool.connect();
+    const schema = await this.introspectSqlServer(mssqlPool, cfg);
+    this.connections.set(cfg.id, { config: cfg, schema, mssqlPool });
+    return schema;
   }
 
-  getActiveConfig(): SqlConnectionConfig | null {
-    return this.activeConfig;
-  }
-
-  getCachedSchema(): DatabaseSchema | null {
-    return this.cachedSchema;
-  }
-
-  private ensurePool(): sql.ConnectionPool {
-    if (!this.pool || !this.pool.connected || !this.activeConfig) {
-      throw new Error('No hay una conexión activa a SQL Server. Configura y conecta primero en Ajustes.');
+  async disconnect(connectionId?: string): Promise<void> {
+    if (connectionId) {
+      const entry = this.connections.get(connectionId);
+      if (entry) {
+        if (entry.mssqlPool) await entry.mssqlPool.close().catch(() => {});
+        if (entry.sqliteHandle) entry.sqliteHandle.close();
+        this.connections.delete(connectionId);
+      }
+      return;
     }
-    return this.pool;
+    for (const id of Array.from(this.connections.keys())) {
+      await this.disconnect(id);
+    }
   }
 
-  async introspectSchema(): Promise<DatabaseSchema> {
-    const pool = this.ensurePool();
-    const cfg = this.activeConfig!;
+  getConnection(connectionId: string): ActiveConnectionEntry | undefined {
+    return this.connections.get(connectionId);
+  }
 
+  getCachedSchema(connectionId: string): DatabaseSchema | null {
+    return this.connections.get(connectionId)?.schema || null;
+  }
+
+  async reloadSchema(connectionId: string, cfg?: SqlConnectionConfig, timeoutSec = 30): Promise<DatabaseSchema> {
+    const existing = this.connections.get(connectionId);
+    if (!existing) {
+      if (cfg) return this.connect(cfg, timeoutSec);
+      throw new Error('Conexión no activa. Conecta primero esta base de datos.');
+    }
+
+    if (existing.config.engine === 'sqlite') {
+      return this.connect(existing.config, timeoutSec);
+    }
+
+    const schema = await this.introspectSqlServer(existing.mssqlPool!, existing.config);
+    existing.schema = schema;
+    return schema;
+  }
+
+  private async introspectSqlServer(pool: sql.ConnectionPool, cfg: SqlConnectionConfig): Promise<DatabaseSchema> {
     const tablesRes = await pool.request().query(`
       SELECT
         s.name AS schemaName,
@@ -255,10 +295,13 @@ export class SqlServerService {
       indexesByTable.set(fullName, list);
     }
 
+    const schemaSet = new Set<string>();
     const tables: TableMeta[] = (tablesRes.recordset || []).map((r) => {
-      const fullName = `${r.schemaName}.${r.tableName}`;
+      const sch = String(r.schemaName);
+      schemaSet.add(sch);
+      const fullName = `${sch}.${r.tableName}`;
       return {
-        schema: String(r.schemaName),
+        schema: sch,
         name: String(r.tableName),
         fullName,
         rowCount: Number(r.rowCount || 0),
@@ -280,28 +323,35 @@ export class SqlServerService {
       };
     });
 
-    this.cachedSchema = {
+    return {
+      connectionId: cfg.id,
+      engine: 'sqlserver',
       server: cfg.instanceName ? `${cfg.server}\\${cfg.instanceName}` : cfg.server,
       database: cfg.database,
+      schemas: Array.from(schemaSet).sort(),
       loadedAt: new Date().toISOString(),
       tables,
       foreignKeys,
       routines
     };
-
-    return this.cachedSchema;
   }
 
-  /**
-   * Executes a strictly validated read-only SELECT query with row cap & timeout.
-   */
-  async executeReadOnlyQuery(rawSql: string, maxRows = 300): Promise<QueryResult> {
-    const validation = validateReadOnlySql(rawSql);
+  async executeReadOnlyQuery(connectionId: string, rawSql: string, maxRows = 300): Promise<QueryResult> {
+    const entry = this.connections.get(connectionId);
+    if (!entry) {
+      throw new Error('No hay conexión activa para este chat. Conecta la base de datos primero.');
+    }
+
+    if (entry.config.engine === 'sqlite' && entry.sqliteHandle) {
+      return entry.sqliteHandle.executeReadOnlyQuery(rawSql, maxRows);
+    }
+
+    const validation = validateReadOnlySql(rawSql, 'sqlserver');
     if (!validation.allowed) {
       throw new Error(validation.reason || 'Consulta bloqueada por modo solo lectura.');
     }
 
-    const pool = this.ensurePool();
+    const pool = entry.mssqlPool!;
     const start = Date.now();
     const safeLimit = Math.max(1, Math.min(2000, maxRows));
 
@@ -315,9 +365,7 @@ export class SqlServerService {
       let finished = false;
 
       request.on('recordset', (cols) => {
-        if (columns.length === 0) {
-          columns = Object.keys(cols);
-        }
+        if (columns.length === 0) columns = Object.keys(cols);
       });
 
       request.on('row', (row) => {
@@ -333,32 +381,23 @@ export class SqlServerService {
               cleanRow[key] = val;
             }
           }
-          if (columns.length === 0) {
-            columns = Object.keys(cleanRow);
-          }
+          if (columns.length === 0) columns = Object.keys(cleanRow);
           rows.push(cleanRow);
         } else if (!truncated) {
           truncated = true;
           try {
             request.cancel();
           } catch {
-            // ignore cancel errors
+            // ignore
           }
         }
       });
 
       request.on('error', (err) => {
         if (finished) return;
-        // Canceling the stream after reaching safeLimit triggers ECANCEL
         if (truncated && (err as { code?: string })?.code === 'ECANCEL') {
           finished = true;
-          resolve({
-            columns,
-            rows,
-            rowCount: rows.length,
-            truncated: true,
-            elapsedMs: Date.now() - start
-          });
+          resolve({ columns, rows, rowCount: rows.length, truncated: true, elapsedMs: Date.now() - start });
           return;
         }
         finished = true;
@@ -368,29 +407,61 @@ export class SqlServerService {
       request.on('done', () => {
         if (finished) return;
         finished = true;
-        resolve({
-          columns,
-          rows,
-          rowCount: rows.length,
-          truncated,
-          elapsedMs: Date.now() - start
-        });
+        resolve({ columns, rows, rowCount: rows.length, truncated, elapsedMs: Date.now() - start });
       });
 
       request.query(rawSql);
     });
   }
 
-  async getObjectDefinition(objectName: string): Promise<string | null> {
-    const pool = this.ensurePool();
-    const req = pool.request();
+  async getObjectDefinition(connectionId: string, objectName: string): Promise<string | null> {
+    const entry = this.connections.get(connectionId);
+    if (!entry) throw new Error('Conexión no activa.');
+    if (entry.config.engine === 'sqlite' && entry.sqliteHandle) {
+      return entry.sqliteHandle.getViewDefinition(objectName);
+    }
+    const req = entry.mssqlPool!.request();
     req.input('obj', sql.NVarChar(260), objectName.trim());
     const res = await req.query('SELECT OBJECT_DEFINITION(OBJECT_ID(@obj)) AS def');
     const def = res.recordset?.[0]?.def;
     return def ? String(def) : null;
   }
 
-  async runDbaPlugin(plugin: 'salud' | 'indices' | 'jobs' | 'backups' | 'espacio'): Promise<QueryResult> {
+  async runDbaPlugin(
+    connectionId: string,
+    plugin: 'salud' | 'indices' | 'jobs' | 'backups' | 'espacio'
+  ): Promise<QueryResult> {
+    const entry = this.connections.get(connectionId);
+    if (!entry) throw new Error('Conexión no activa.');
+
+    if (entry.config.engine === 'sqlite') {
+      if (plugin === 'espacio') {
+        const rows = entry.schema.tables
+          .map((t) => ({ Tabla: t.name, Columnas: t.columns.length, Filas: t.rowCount, Indices: t.indexes.length }))
+          .sort((a, b) => b.Filas - a.Filas);
+        return {
+          columns: ['Tabla', 'Columnas', 'Filas', 'Indices'],
+          rows,
+          rowCount: rows.length,
+          truncated: false,
+          elapsedMs: 2
+        };
+      }
+      if (plugin === 'indices') {
+        const rows = entry.schema.tables.flatMap((t) =>
+          t.indexes.map((idx) => ({ Tabla: t.name, Indice: idx }))
+        );
+        return {
+          columns: ['Tabla', 'Indice'],
+          rows,
+          rowCount: rows.length,
+          truncated: false,
+          elapsedMs: 2
+        };
+      }
+      throw new Error(`El plugin /${plugin} es exclusivo de Microsoft SQL Server (esta conexión es SQLite).`);
+    }
+
     const queries: Record<typeof plugin, string> = {
       salud: `
         SELECT TOP 50
@@ -486,7 +557,7 @@ export class SqlServerService {
       `
     };
 
-    return this.executeReadOnlyQuery(queries[plugin], 200);
+    return this.executeReadOnlyQuery(connectionId, queries[plugin], 200);
   }
 }
 
@@ -504,10 +575,9 @@ function formatDataType(type: string, maxLength: number | null): string {
 
 function formatSqlError(err: unknown): string {
   if (err && typeof err === 'object') {
-    const e = err as { message?: string; originalError?: { info?: { message?: string } }; code?: string };
-    const infoMsg = e.originalError?.info?.message;
-    if (infoMsg) return infoMsg;
+    const e = err as { message?: string; originalError?: { info?: { message?: string } } };
+    if (e.originalError?.info?.message) return e.originalError.info.message;
     if (e.message) return e.message;
   }
-  return String(err || 'Error desconocido al conectar con SQL Server.');
+  return String(err || 'Error desconocido al conectar con la base de datos.');
 }

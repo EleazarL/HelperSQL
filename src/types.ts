@@ -1,8 +1,10 @@
 export type AuthMode = 'sql' | 'ntlm';
+export type DbEngine = 'sqlserver' | 'sqlite';
 
 export interface SqlConnectionConfig {
   id: string;
   name: string;
+  engine: DbEngine;
   server: string;
   port: number;
   instanceName?: string;
@@ -13,6 +15,7 @@ export interface SqlConnectionConfig {
   domain?: string;
   encrypt: boolean;
   trustServerCertificate: boolean;
+  filePath?: string;
 }
 
 export type AiProvider = 'openai' | 'azure' | 'gemini';
@@ -70,8 +73,11 @@ export interface RoutineMeta {
 }
 
 export interface DatabaseSchema {
+  connectionId: string;
+  engine: DbEngine;
   server: string;
   database: string;
+  schemas: string[];
   loadedAt: string;
   tables: TableMeta[];
   foreignKeys: ForeignKeyMeta[];
@@ -105,6 +111,34 @@ export interface ChatTurn {
   content: string;
 }
 
+export type AppView = 'chat' | 'schema' | 'diagram' | 'dba' | 'learn' | 'favs';
+export type DbaPlugin = 'salud' | 'indices' | 'jobs' | 'backups' | 'espacio';
+export type WindowSnapPreset = 'bottom-right' | 'top-right' | 'dock-right' | 'center';
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  sql?: string;
+  sqlTitle?: string;
+  explanation?: string[];
+  candidateTables?: string[];
+  schemaTable?: TableMeta;
+  relationChain?: string[];
+  searchHits?: Array<{ kind: string; location: string; info: string }>;
+  openViewAction?: { label: string; view: AppView; dbaTab?: DbaPlugin };
+}
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  connectionId: string;
+  schemaFilter?: string;
+  messages: ChatMessage[];
+  aiHistory: ChatTurn[];
+  createdAt: string;
+}
+
 export interface AiQueryResponse {
   message: string;
   needsClarification: boolean;
@@ -132,9 +166,23 @@ export interface AuditEntry {
   error?: string;
 }
 
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  releaseNotes: string;
+  downloadUrl?: string;
+  assetName?: string;
+  isPortable: boolean;
+  error?: string;
+}
+
 export interface AppSettings {
   connections: SqlConnectionConfig[];
   activeConnectionId: string | null;
+  chats: ChatSession[];
+  activeChatId: string | null;
   ai: AiConfig;
   skillLevel: SkillLevel;
   globalShortcut: string;
@@ -146,27 +194,51 @@ export interface AppSettings {
   auditLog: AuditEntry[];
 }
 
-export type AppView = 'chat' | 'schema' | 'diagram' | 'dba' | 'learn' | 'favs';
-export type DbaPlugin = 'salud' | 'indices' | 'jobs' | 'backups' | 'espacio';
-
 export interface HelperSqlBridge {
   getSettings: () => Promise<AppSettings>;
   saveSettings: (settings: AppSettings) => Promise<AppSettings>;
   toggleFavorite: (fav: { title: string; sql: string; database: string }) => Promise<AppSettings>;
   markKeywordLearned: (keyword: string) => Promise<AppSettings>;
+
+  // Connections & Multi-DB (SQL Server + SQLite)
   testConnection: (cfg: SqlConnectionConfig) => Promise<{ ok: boolean; version?: string; error?: string }>;
   connect: (connectionId: string) => Promise<DatabaseSchema>;
-  disconnect: () => Promise<{ ok: boolean }>;
-  reloadSchema: () => Promise<DatabaseSchema>;
-  getSchema: () => Promise<DatabaseSchema | null>;
-  executeQuery: (sqlText: string) => Promise<QueryResult>;
-  findRelations: (tableA: string, tableB: string) => Promise<RelationPathResult>;
-  getObjectDefinition: (objectName: string) => Promise<string | null>;
-  runDbaPlugin: (plugin: DbaPlugin) => Promise<QueryResult>;
+  disconnect: (connectionId?: string) => Promise<{ ok: boolean }>;
+  reloadSchema: (connectionId: string) => Promise<DatabaseSchema>;
+  getSchema: (connectionId: string) => Promise<DatabaseSchema | null>;
+  pickSqliteFile: () => Promise<{ canceled: boolean; files: Array<{ name: string; filePath: string }> }>;
+  pickSqliteFolder: () => Promise<{ canceled: boolean; folderPath?: string; files: Array<{ name: string; filePath: string }> }>;
+
+  // Query & plugins scoped to connectionId
+  executeQuery: (connectionId: string, sqlText: string) => Promise<QueryResult>;
+  findRelations: (connectionId: string, tableA: string, tableB: string) => Promise<RelationPathResult>;
+  getObjectDefinition: (connectionId: string, objectName: string) => Promise<string | null>;
+  runDbaPlugin: (connectionId: string, plugin: DbaPlugin) => Promise<QueryResult>;
+
+  // Cloud AI
   testAi: (ai: AiConfig) => Promise<{ ok: boolean; reply?: string; error?: string }>;
-  askAi: (history: ChatTurn[], userMessage: string, skillLevel: SkillLevel) => Promise<AiQueryResponse>;
+  askAi: (
+    connectionId: string,
+    history: ChatTurn[],
+    userMessage: string,
+    skillLevel: SkillLevel,
+    schemaFilter?: string
+  ) => Promise<AiQueryResponse>;
   explainSql: (sqlText: string, skillLevel: SkillLevel, objectName?: string) => Promise<string>;
-  fixSqlError: (failedSql: string, sqlError: string) => Promise<AiQueryResponse>;
+  fixSqlError: (
+    connectionId: string,
+    failedSql: string,
+    sqlError: string,
+    schemaFilter?: string
+  ) => Promise<AiQueryResponse>;
+
+  // Updates (GitHub Releases)
+  getAppVersion: () => Promise<string>;
+  checkForUpdates: () => Promise<UpdateCheckResult>;
+  downloadAndInstallUpdate: (downloadUrl: string, assetName: string, isPortable: boolean) => Promise<{ ok: boolean; message?: string; error?: string }>;
+  onUpdateProgress: (cb: (pct: number) => void) => () => void;
+
+  // File export & window controls
   saveFile: (
     defaultName: string,
     content: string,
@@ -178,7 +250,7 @@ export interface HelperSqlBridge {
   windowToggleMaximize: () => Promise<void>;
   windowSetAlwaysOnTop: (flag: boolean) => Promise<void>;
   windowSetOpacity: (opacity: number) => Promise<void>;
-  windowCenter: () => Promise<void>;
+  windowSnap: (preset: WindowSnapPreset) => Promise<void>;
 }
 
 declare global {

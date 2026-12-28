@@ -71,7 +71,7 @@ export const KeywordModal: React.FC<KeywordModalProps> = ({
         <div className="px-4 py-2.5 bg-slate-950 border-t border-slate-800 flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            Registrado en &quot;Lo que ya sabes&quot;
+            Receta SQL · Modo solo lectura
           </span>
           <button
             onClick={onClose}

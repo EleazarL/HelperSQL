@@ -1,4 +1,5 @@
 import { Parser } from 'node-sql-parser';
+import { DbEngine } from './types';
 
 export interface ValidationResult {
   allowed: boolean;
@@ -11,6 +12,7 @@ const FORBIDDEN_KEYWORDS = [
   'UPDATE',
   'DELETE',
   'MERGE',
+  'REPLACE',
   'DROP',
   'TRUNCATE',
   'ALTER',
@@ -37,6 +39,11 @@ const FORBIDDEN_KEYWORDS = [
   'UPDATETEXT',
   'SETUSER',
   'XP_CMDSHELL',
+  'PRAGMA',
+  'ATTACH',
+  'DETACH',
+  'VACUUM',
+  'REINDEX',
   'BEGIN\\s+TRAN',
   'COMMIT',
   'ROLLBACK'
@@ -44,11 +51,6 @@ const FORBIDDEN_KEYWORDS = [
 
 const FORBIDDEN_REGEX = new RegExp(`\\b(${FORBIDDEN_KEYWORDS.join('|')})\\b`, 'i');
 
-/**
- * Strips SQL single-line comments (--), block comments (/* ... *\/), and
- * single-quoted string literals ('...') so keyword checks cannot be bypassed
- * or triggered by text values inside quotes.
- */
 export function stripCommentsAndStrings(sql: string): string {
   let out = '';
   let i = 0;
@@ -58,7 +60,6 @@ export function stripCommentsAndStrings(sql: string): string {
     const ch = sql[i];
     const next = sql[i + 1];
 
-    // Single-line comment
     if (ch === '-' && next === '-') {
       i += 2;
       while (i < len && sql[i] !== '\n') i++;
@@ -66,7 +67,6 @@ export function stripCommentsAndStrings(sql: string): string {
       continue;
     }
 
-    // Block comment (supports nesting in T-SQL)
     if (ch === '/' && next === '*') {
       let depth = 1;
       i += 2;
@@ -85,7 +85,6 @@ export function stripCommentsAndStrings(sql: string): string {
       continue;
     }
 
-    // Single-quoted string literal (handles '' escape)
     if (ch === "'") {
       i++;
       while (i < len) {
@@ -112,11 +111,13 @@ export function stripCommentsAndStrings(sql: string): string {
 const parser = new Parser();
 
 /**
- * Strictly enforces read-only SQL (SELECT / WITH ... SELECT only).
- * Any DML, DDL, stored procedure execution, SELECT INTO, or multi-statement
- * injection is unconditionally rejected.
+ * Strictly enforces read-only SQL (SELECT / WITH ... SELECT only) for both
+ * SQL Server (T-SQL) and SQLite.
  */
-export function validateReadOnlySql(rawSql: string): ValidationResult {
+export function validateReadOnlySql(
+  rawSql: string,
+  engine: DbEngine = 'sqlserver'
+): ValidationResult {
   const trimmed = rawSql.trim();
   if (!trimmed) {
     return { allowed: false, reason: 'La consulta SQL está vacía.' };
@@ -127,7 +128,6 @@ export function validateReadOnlySql(rawSql: string): ValidationResult {
     return { allowed: false, reason: 'La consulta solo contiene comentarios.' };
   }
 
-  // Reject multiple statements separated by semicolons
   const withoutTrailingSemicolons = stripped.replace(/;+\s*$/, '');
   if (withoutTrailingSemicolons.includes(';')) {
     return {
@@ -136,7 +136,6 @@ export function validateReadOnlySql(rawSql: string): ValidationResult {
     };
   }
 
-  // Must start with SELECT or WITH (CTE)
   if (!/^(SELECT|WITH)\b/i.test(withoutTrailingSemicolons)) {
     const firstWord = withoutTrailingSemicolons.split(/\s+/)[0]?.toUpperCase() || 'DESCONOCIDO';
     return {
@@ -145,7 +144,6 @@ export function validateReadOnlySql(rawSql: string): ValidationResult {
     };
   }
 
-  // If CTE (WITH ...), must contain SELECT
   if (/^WITH\b/i.test(withoutTrailingSemicolons) && !/\bSELECT\b/i.test(withoutTrailingSemicolons)) {
     return {
       allowed: false,
@@ -153,7 +151,6 @@ export function validateReadOnlySql(rawSql: string): ValidationResult {
     };
   }
 
-  // Reject any forbidden write/DDL/exec keyword
   const forbiddenMatch = withoutTrailingSemicolons.match(FORBIDDEN_REGEX);
   if (forbiddenMatch) {
     return {
@@ -162,15 +159,16 @@ export function validateReadOnlySql(rawSql: string): ValidationResult {
     };
   }
 
-  // Secondary AST check using node-sql-parser (TransactSQL dialect)
   try {
-    const ast = parser.astify(trimmed, { database: 'TransactSQL' });
+    const ast = parser.astify(trimmed, {
+      database: engine === 'sqlite' ? 'SQLite' : 'TransactSQL'
+    });
     const nodes = Array.isArray(ast) ? ast : [ast];
     for (const node of nodes) {
       if (!node || typeof node !== 'object' || node.type !== 'select') {
         return {
           allowed: false,
-          reason: 'El analizador AST de T-SQL detectó una instrucción distinta a SELECT.'
+          reason: 'El analizador AST detectó una instrucción distinta a SELECT.'
         };
       }
       if ('into' in node && (node as { into?: { position?: string } }).into?.position) {
@@ -181,9 +179,7 @@ export function validateReadOnlySql(rawSql: string): ValidationResult {
       }
     }
   } catch {
-    // Some valid SQL Server DMVs / T-SQL hints (e.g. OPTION (RECOMPILE)) are not
-    // supported by node-sql-parser. Because the strict comment/string-stripped
-    // whitelist + forbidden-keyword check already passed, we safely allow it.
+    // Strict whitelist + forbidden-keyword check already passed for valid dialect-specific syntax
   }
 
   return {

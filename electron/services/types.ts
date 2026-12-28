@@ -1,8 +1,11 @@
 export type AuthMode = 'sql' | 'ntlm';
+export type DbEngine = 'sqlserver' | 'sqlite';
 
 export interface SqlConnectionConfig {
   id: string;
   name: string;
+  engine: DbEngine;
+  // SQL Server fields
   server: string;
   port: number;
   instanceName?: string;
@@ -13,6 +16,8 @@ export interface SqlConnectionConfig {
   domain?: string;
   encrypt: boolean;
   trustServerCertificate: boolean;
+  // SQLite field
+  filePath?: string;
 }
 
 export type AiProvider = 'openai' | 'azure' | 'gemini';
@@ -70,8 +75,11 @@ export interface RoutineMeta {
 }
 
 export interface DatabaseSchema {
+  connectionId: string;
+  engine: DbEngine;
   server: string;
   database: string;
+  schemas: string[];
   loadedAt: string;
   tables: TableMeta[];
   foreignKeys: ForeignKeyMeta[];
@@ -105,6 +113,30 @@ export interface ChatTurn {
   content: string;
 }
 
+export interface StoredChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  sql?: string;
+  sqlTitle?: string;
+  explanation?: string[];
+  candidateTables?: string[];
+  schemaTable?: TableMeta;
+  relationChain?: string[];
+  searchHits?: Array<{ kind: string; location: string; info: string }>;
+  openViewAction?: { label: string; view: string; dbaTab?: string };
+}
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  connectionId: string;
+  schemaFilter?: string;
+  messages: StoredChatMessage[];
+  aiHistory: ChatTurn[];
+  createdAt: string;
+}
+
 export interface AiQueryResponse {
   message: string;
   needsClarification: boolean;
@@ -132,9 +164,23 @@ export interface AuditEntry {
   error?: string;
 }
 
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  releaseNotes: string;
+  downloadUrl?: string;
+  assetName?: string;
+  isPortable: boolean;
+  error?: string;
+}
+
 export interface AppSettings {
   connections: SqlConnectionConfig[];
   activeConnectionId: string | null;
+  chats: ChatSession[];
+  activeChatId: string | null;
   ai: AiConfig;
   skillLevel: SkillLevel;
   globalShortcut: string;

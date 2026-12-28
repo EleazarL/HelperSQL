@@ -3,13 +3,17 @@ import { GitBranch, RefreshCw, Search } from 'lucide-react';
 import { DatabaseSchema, RelationPathResult } from '../types';
 
 interface SchemaViewProps {
+  connectionId: string | null;
   schema: DatabaseSchema | null;
+  schemaFilter?: string;
   onReloadSchema: () => void;
   onSendCommandToChat: (cmd: string) => void;
 }
 
 export const SchemaView: React.FC<SchemaViewProps> = ({
+  connectionId,
   schema,
+  schemaFilter,
   onReloadSchema,
   onSendCommandToChat
 }) => {
@@ -18,30 +22,35 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
   const [tableB, setTableB] = useState('');
   const [relResult, setRelResult] = useState<RelationPathResult | null>(null);
 
-  const filteredTables = useMemo(() => {
+  const scopedTables = useMemo(() => {
     if (!schema) return [];
+    if (!schemaFilter) return schema.tables;
+    return schema.tables.filter((t) => t.schema.toLowerCase() === schemaFilter.toLowerCase());
+  }, [schema, schemaFilter]);
+
+  const filteredTables = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return schema.tables;
-    return schema.tables.filter(
+    if (!q) return scopedTables;
+    return scopedTables.filter(
       (t) =>
         t.fullName.toLowerCase().includes(q) ||
         t.columns.some((c) => c.name.toLowerCase().includes(q))
     );
-  }, [schema, search]);
+  }, [scopedTables, search]);
 
-  if (!schema) {
+  if (!schema || !connectionId) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6 text-xs text-slate-400">
-        Conéctate a un servidor SQL Server en Ajustes para explorar el esquema real.
+      <div className="flex-1 flex items-center justify-center p-6 text-xs text-slate-400 text-center">
+        Abre o conecta un chat con SQL Server o SQLite para explorar su esquema real.
       </div>
     );
   }
 
   const handleCheckRelation = async () => {
-    const a = tableA || schema.tables[0]?.fullName;
-    const b = tableB || schema.tables[1]?.fullName || a;
+    const a = tableA || scopedTables[0]?.fullName;
+    const b = tableB || scopedTables[1]?.fullName || a;
     if (!a || !b) return;
-    const res = await window.helperSql.findRelations(a, b);
+    const res = await window.helperSql.findRelations(connectionId, a, b);
     setRelResult(res);
   };
 

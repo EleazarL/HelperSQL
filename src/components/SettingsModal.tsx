@@ -1,30 +1,46 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ArrowDownCircle,
   CheckCircle2,
   Database,
   Eye,
   EyeOff,
+  FileCode2,
+  FolderOpen,
   Loader2,
   Plus,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Trash2,
   X
 } from 'lucide-react';
-import { AiProvider, AppSettings, SqlConnectionConfig } from '../types';
+import {
+  AiProvider,
+  AppSettings,
+  DbEngine,
+  SqlConnectionConfig,
+  UpdateCheckResult
+} from '../types';
 
 interface SettingsModalProps {
   open: boolean;
+  initialTab?: 'sql' | 'ai' | 'window';
   settings: AppSettings;
+  appVersion: string;
+  updateInfo: UpdateCheckResult | null;
   onClose: () => void;
   onSaveSettings: (next: AppSettings) => Promise<void>;
-  onConnectNow: (connId: string) => Promise<void>;
+  onConnectAndOpenChat: (connId: string) => Promise<void>;
+  onAddSqliteFiles: (files: Array<{ name: string; filePath: string }>) => Promise<void>;
+  onCheckForUpdates: () => Promise<UpdateCheckResult>;
 }
 
-function emptyConnection(): SqlConnectionConfig {
+function emptyConnection(engine: DbEngine = 'sqlserver'): SqlConnectionConfig {
   return {
-    id: `conn-${Date.now()}`,
-    name: 'Mi SQL Server',
+    id: `conn-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    name: engine === 'sqlite' ? 'Mi SQLite' : 'Mi SQL Server',
+    engine,
     server: 'localhost',
     port: 1433,
     instanceName: '',
@@ -34,21 +50,27 @@ function emptyConnection(): SqlConnectionConfig {
     password: '',
     domain: '',
     encrypt: true,
-    trustServerCertificate: true
+    trustServerCertificate: true,
+    filePath: ''
   };
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
+  initialTab = 'sql',
   settings,
+  appVersion,
+  updateInfo,
   onClose,
   onSaveSettings,
-  onConnectNow
+  onConnectAndOpenChat,
+  onAddSqliteFiles,
+  onCheckForUpdates
 }) => {
-  const [tab, setTab] = useState<'sql' | 'ai' | 'window'>('sql');
+  const [tab, setTab] = useState<'sql' | 'ai' | 'window'>(initialTab);
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [editingConn, setEditingConn] = useState<SqlConnectionConfig>(
-    settings.connections[0] || emptyConnection()
+    settings.connections[0] || emptyConnection('sqlserver')
   );
   const [showSqlPass, setShowSqlPass] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
@@ -57,6 +79,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [testingAi, setTestingAi] = useState(false);
   const [aiTestMsg, setAiTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Updater state
+  const [checkingUpd, setCheckingUpd] = useState(false);
+  const [downloadingUpd, setDownloadingUpd] = useState(false);
+  const [downloadPct, setDownloadPct] = useState(0);
+  const [updStatusMsg, setUpdStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+      setDraft(settings);
+      setEditingConn(settings.connections[0] || emptyConnection('sqlserver'));
+      setSqlTestMsg(null);
+      setAiTestMsg(null);
+      setUpdStatusMsg(null);
+    }
+  }, [open, initialTab]);
+
+  useEffect(() => {
+    const unsub = window.helperSql.onUpdateProgress((pct) => setDownloadPct(pct));
+    return unsub;
+  }, []);
 
   if (!open) return null;
 
@@ -74,7 +118,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     try {
       const res = await window.helperSql.testConnection(editingConn);
       if (res.ok) {
-        setSqlTestMsg({ ok: true, text: `Conexión exitosa: ${res.version || 'SQL Server'}` });
+        setSqlTestMsg({ ok: true, text: `Conexión exitosa: ${res.version || 'BD lista'}` });
       } else {
         setSqlTestMsg({ ok: false, text: res.error || 'No se pudo conectar.' });
       }
@@ -86,18 +130,65 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleSaveAndConnect = async () => {
-    if (!editingConn.server.trim() || !editingConn.database.trim()) {
+    if (editingConn.engine === 'sqlite') {
+      if (!editingConn.filePath?.trim()) {
+        setSqlTestMsg({ ok: false, text: 'Selecciona primero un archivo SQLite (.db / .sqlite).' });
+        return;
+      }
+    } else if (!editingConn.server.trim() || !editingConn.database.trim()) {
       setSqlTestMsg({ ok: false, text: 'Indica al menos Servidor y Base de datos.' });
       return;
     }
+
     setSaving(true);
     setSqlTestMsg(null);
     try {
-      const updated = upsertConnection(editingConn);
+      const normalized: SqlConnectionConfig =
+        editingConn.engine === 'sqlite'
+          ? {
+              ...editingConn,
+              database:
+                editingConn.database.trim() ||
+                editingConn.filePath?.split(/[\\/]/).pop() ||
+                'sqlite.db'
+            }
+          : editingConn;
+      const updated = upsertConnection(normalized);
       setDraft(updated);
       await onSaveSettings(updated);
-      await onConnectNow(editingConn.id);
-      setSqlTestMsg({ ok: true, text: 'Guardado y conectado correctamente.' });
+      await onConnectAndOpenChat(normalized.id);
+      setSqlTestMsg({ ok: true, text: 'Guardado y conectado en un chat.' });
+    } catch (err) {
+      setSqlTestMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePickSingleSqlite = async () => {
+    const res = await window.helperSql.pickSqliteFile();
+    if (res.canceled || res.files.length === 0) return;
+    const f = res.files[0];
+    setEditingConn({
+      ...emptyConnection('sqlite'),
+      id: editingConn.engine === 'sqlite' ? editingConn.id : `conn-${Date.now()}`,
+      name: f.name.replace(/\.(db|sqlite|sqlite3|db3)$/i, ''),
+      database: f.name,
+      filePath: f.filePath
+    });
+  };
+
+  const handlePickSqliteFolder = async () => {
+    const res = await window.helperSql.pickSqliteFolder();
+    if (res.canceled) return;
+    if (res.files.length === 0) {
+      setSqlTestMsg({ ok: false, text: 'No se encontraron archivos .db / .sqlite en esa carpeta.' });
+      return;
+    }
+    setSaving(true);
+    try {
+      await onAddSqliteFiles(res.files);
+      onClose();
     } catch (err) {
       setSqlTestMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -113,7 +204,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       activeConnectionId: draft.activeConnectionId === id ? null : draft.activeConnectionId
     };
     setDraft(updated);
-    setEditingConn(nextConns[0] || emptyConnection());
+    setEditingConn(nextConns[0] || emptyConnection('sqlserver'));
     await onSaveSettings(updated);
   };
 
@@ -122,11 +213,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setAiTestMsg(null);
     try {
       const res = await window.helperSql.testAi(draft.ai);
-      if (res.ok) {
-        setAiTestMsg({ ok: true, text: `IA verificada: ${res.reply}` });
-      } else {
-        setAiTestMsg({ ok: false, text: res.error || 'Error al probar API de IA.' });
-      }
+      if (res.ok) setAiTestMsg({ ok: true, text: `IA verificada: ${res.reply}` });
+      else setAiTestMsg({ ok: false, text: res.error || 'Error al probar API de IA.' });
     } catch (err) {
       setAiTestMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -134,11 +222,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const handleCheckUpdateClick = async () => {
+    setCheckingUpd(true);
+    setUpdStatusMsg(null);
+    try {
+      const res = await onCheckForUpdates();
+      if (res.error) setUpdStatusMsg(`No se pudo comprobar: ${res.error}`);
+      else if (res.hasUpdate) setUpdStatusMsg(`¡Nueva versión disponible: v${res.latestVersion}!`);
+      else setUpdStatusMsg(`Tienes la versión más reciente (v${res.currentVersion}).`);
+    } finally {
+      setCheckingUpd(false);
+    }
+  };
+
+  const handleInstallUpdateClick = async () => {
+    if (!updateInfo?.downloadUrl || !updateInfo.assetName) return;
+    setDownloadingUpd(true);
+    setDownloadPct(0);
+    setUpdStatusMsg('Descargando actualización desde GitHub...');
+    try {
+      const res = await window.helperSql.downloadAndInstallUpdate(
+        updateInfo.downloadUrl,
+        updateInfo.assetName,
+        updateInfo.isPortable
+      );
+      if (res.ok) setUpdStatusMsg(res.message || 'Actualización lista.');
+      else setUpdStatusMsg(`Error: ${res.error}`);
+    } finally {
+      setDownloadingUpd(false);
+    }
+  };
+
   const handleSaveAll = async () => {
     setSaving(true);
     try {
       let next = draft;
-      if (editingConn.server.trim() && editingConn.database.trim()) {
+      if (
+        (editingConn.engine === 'sqlserver' && editingConn.server.trim() && editingConn.database.trim()) ||
+        (editingConn.engine === 'sqlite' && editingConn.filePath?.trim())
+      ) {
         next = upsertConnection(editingConn);
       }
       await onSaveSettings(next);
@@ -155,10 +277,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl max-h-[90vh] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl flex flex-col overflow-hidden text-xs">
-        {/* Header */}
-        <div className="px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+      <div className="w-full max-w-xl max-h-[92vh] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl flex flex-col overflow-hidden text-xs">
+        <div className="px-3.5 py-2.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
           <span className="font-semibold text-sm text-slate-100">Ajustes de HelperSQL</span>
           <button
             onClick={onClose}
@@ -169,21 +290,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Tabs */}
-        <div className="px-4 pt-2 bg-slate-950/60 border-b border-slate-800 flex gap-2">
+        <div className="px-3 pt-1.5 bg-slate-950/60 border-b border-slate-800 flex gap-1 overflow-x-auto whitespace-nowrap shrink-0">
           <button
             onClick={() => setTab('sql')}
-            className={`px-3 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
               tab === 'sql'
                 ? 'border-sky-400 text-sky-300'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Database className="w-3.5 h-3.5" />
-            Conexiones SQL Server
+            Bases de datos
           </button>
           <button
             onClick={() => setTab('ai')}
-            className={`px-3 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
               tab === 'ai'
                 ? 'border-sky-400 text-sky-300'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -194,22 +315,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
           <button
             onClick={() => setTab('window')}
-            className={`px-3 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-2.5 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer ${
               tab === 'window'
                 ? 'border-sky-400 text-sky-300'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
-            Ventana y Seguridad
+            Ventana y Actualización
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
           {tab === 'sql' && (
-            <div className="space-y-4">
-              {/* Saved Connections List */}
+            <div className="space-y-3.5">
+              {/* Saved Connections Pills */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {draft.connections.map((c) => (
                   <div
@@ -227,12 +348,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }}
                       className="cursor-pointer"
                     >
-                      {c.name} ({c.database})
+                      [{c.engine === 'sqlite' ? 'SQLite' : 'MSSQL'}] {c.name}
                     </button>
                     <button
                       onClick={() => handleDeleteConn(c.id)}
                       className="text-slate-500 hover:text-rose-400 cursor-pointer"
-                      title="Eliminar conexión"
+                      title="Eliminar"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -240,136 +361,181 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ))}
                 <button
                   onClick={() => {
-                    setEditingConn(emptyConnection());
+                    setEditingConn(emptyConnection('sqlserver'));
                     setSqlTestMsg(null);
                   }}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
-                  Nueva conexión
+                  Nuevo SQL Server
+                </button>
+                <button
+                  onClick={handlePickSingleSqlite}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/20 border border-emerald-500/40 hover:bg-emerald-600/30 text-emerald-300 cursor-pointer"
+                >
+                  <FileCode2 className="w-3 h-3" />
+                  Archivo SQLite
+                </button>
+                <button
+                  onClick={handlePickSqliteFolder}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/20 border border-emerald-500/40 hover:bg-emerald-600/30 text-emerald-300 cursor-pointer"
+                >
+                  <FolderOpen className="w-3 h-3" />
+                  Carpeta SQLite
                 </button>
               </div>
 
-              {/* Connection Form */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="space-y-1">
-                  <span className="text-slate-400">Nombre amigable</span>
-                  <input
-                    value={editingConn.name}
-                    onChange={(e) => setEditingConn({ ...editingConn, name: e.target.value })}
-                    placeholder="Ej. Producción Ventas"
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-slate-400">Base de datos</span>
-                  <input
-                    value={editingConn.database}
-                    onChange={(e) => setEditingConn({ ...editingConn, database: e.target.value })}
-                    placeholder="Ej. VentasDB"
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-slate-400">Servidor (o HOST\INSTANCIA)</span>
-                  <input
-                    value={editingConn.server}
-                    onChange={(e) => setEditingConn({ ...editingConn, server: e.target.value })}
-                    placeholder="Ej. SRV-SQL01 o 192.168.1.10"
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-slate-400">Puerto (si no usas instancia nombrada)</span>
-                  <input
-                    type="number"
-                    value={editingConn.port}
-                    onChange={(e) => setEditingConn({ ...editingConn, port: Number(e.target.value) || 1433 })}
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-slate-400">Tipo de autenticación</span>
-                  <select
-                    value={editingConn.authMode}
-                    onChange={(e) =>
-                      setEditingConn({ ...editingConn, authMode: e.target.value as 'sql' | 'ntlm' })
-                    }
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100 focus:border-sky-500 focus:outline-none"
-                  >
-                    <option value="sql">Autenticación de SQL Server</option>
-                    <option value="ntlm">Autenticación de Windows / Dominio (NTLM)</option>
-                  </select>
-                </label>
-
-                {editingConn.authMode === 'ntlm' && (
-                  <label className="space-y-1">
-                    <span className="text-slate-400">Dominio Windows</span>
+              {editingConn.engine === 'sqlite' ? (
+                <div className="space-y-3 p-3 rounded-lg bg-slate-950 border border-slate-800">
+                  <div className="font-semibold text-emerald-400">Conexión SQLite (solo lectura en memoria)</div>
+                  <label className="block space-y-1">
+                    <span className="text-slate-400">Nombre amigable</span>
                     <input
-                      value={editingConn.domain || ''}
-                      onChange={(e) => setEditingConn({ ...editingConn, domain: e.target.value })}
-                      placeholder="Ej. EMPRESA"
-                      className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100 focus:border-sky-500 focus:outline-none"
+                      value={editingConn.name}
+                      onChange={(e) => setEditingConn({ ...editingConn, name: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-slate-100"
                     />
                   </label>
-                )}
-
-                <label className="space-y-1">
-                  <span className="text-slate-400">Usuario (recomendado: solo lectura)</span>
-                  <input
-                    value={editingConn.username}
-                    onChange={(e) => setEditingConn({ ...editingConn, username: e.target.value })}
-                    placeholder="Ej. sql_reader"
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-slate-400">Contraseña (cifrada con Windows DPAPI)</span>
-                  <div className="flex items-center bg-slate-950 border border-slate-700 rounded focus-within:border-sky-500">
-                    <input
-                      type={showSqlPass ? 'text' : 'password'}
-                      value={editingConn.password || ''}
-                      onChange={(e) => setEditingConn({ ...editingConn, password: e.target.value })}
-                      className="flex-1 px-2.5 py-1.5 bg-transparent text-slate-100 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowSqlPass((v) => !v)}
-                      className="px-2 text-slate-400 hover:text-slate-200 cursor-pointer"
-                    >
-                      {showSqlPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                    </button>
+                  <label className="block space-y-1">
+                    <span className="text-slate-400">Ruta del archivo (.db / .sqlite / .sqlite3)</span>
+                    <div className="flex gap-1.5">
+                      <input
+                        value={editingConn.filePath || ''}
+                        onChange={(e) =>
+                          setEditingConn({
+                            ...editingConn,
+                            filePath: e.target.value,
+                            database: e.target.value.split(/[\\/]/).pop() || ''
+                          })
+                        }
+                        className="flex-1 px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-slate-100 font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={handlePickSingleSqlite}
+                        className="px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer shrink-0"
+                      >
+                        Examinar
+                      </button>
+                    </div>
+                  </label>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label className="space-y-1">
+                      <span className="text-slate-400">Nombre amigable</span>
+                      <input
+                        value={editingConn.name}
+                        onChange={(e) => setEditingConn({ ...editingConn, name: e.target.value })}
+                        placeholder="Ej. Producción Ventas"
+                        className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-400">Base de datos</span>
+                      <input
+                        value={editingConn.database}
+                        onChange={(e) => setEditingConn({ ...editingConn, database: e.target.value })}
+                        placeholder="Ej. VentasDB"
+                        className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-400">Servidor (o HOST\INSTANCIA)</span>
+                      <input
+                        value={editingConn.server}
+                        onChange={(e) => setEditingConn({ ...editingConn, server: e.target.value })}
+                        placeholder="SRV-SQL01 o 192.168.1.10"
+                        className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-400">Puerto</span>
+                      <input
+                        type="number"
+                        value={editingConn.port}
+                        onChange={(e) => setEditingConn({ ...editingConn, port: Number(e.target.value) || 1433 })}
+                        className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-400">Autenticación</span>
+                      <select
+                        value={editingConn.authMode}
+                        onChange={(e) =>
+                          setEditingConn({ ...editingConn, authMode: e.target.value as 'sql' | 'ntlm' })
+                        }
+                        className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                      >
+                        <option value="sql">SQL Server</option>
+                        <option value="ntlm">Windows / Dominio (NTLM)</option>
+                      </select>
+                    </label>
+                    {editingConn.authMode === 'ntlm' && (
+                      <label className="space-y-1">
+                        <span className="text-slate-400">Dominio Windows</span>
+                        <input
+                          value={editingConn.domain || ''}
+                          onChange={(e) => setEditingConn({ ...editingConn, domain: e.target.value })}
+                          placeholder="EMPRESA"
+                          className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                        />
+                      </label>
+                    )}
+                    <label className="space-y-1">
+                      <span className="text-slate-400">Usuario</span>
+                      <input
+                        value={editingConn.username}
+                        onChange={(e) => setEditingConn({ ...editingConn, username: e.target.value })}
+                        placeholder="helpersql_reader"
+                        className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-400">Contraseña (Windows DPAPI)</span>
+                      <div className="flex items-center bg-slate-950 border border-slate-700 rounded">
+                        <input
+                          type={showSqlPass ? 'text' : 'password'}
+                          value={editingConn.password || ''}
+                          onChange={(e) => setEditingConn({ ...editingConn, password: e.target.value })}
+                          className="flex-1 px-2.5 py-1.5 bg-transparent text-slate-100 focus:outline-none min-w-0"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowSqlPass((v) => !v)}
+                          className="px-2 text-slate-400 hover:text-slate-200 cursor-pointer"
+                        >
+                          {showSqlPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </label>
                   </div>
-                </label>
-              </div>
 
-              <div className="flex flex-wrap gap-4 pt-1">
-                <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={editingConn.encrypt}
-                    onChange={(e) => setEditingConn({ ...editingConn, encrypt: e.target.checked })}
-                    className="accent-sky-500"
-                  />
-                  Cifrar conexión (TLS/Encrypt)
-                </label>
-                <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={editingConn.trustServerCertificate}
-                    onChange={(e) =>
-                      setEditingConn({ ...editingConn, trustServerCertificate: e.target.checked })
-                    }
-                    className="accent-sky-500"
-                  />
-                  Confiar en certificado del servidor (red interna)
-                </label>
-              </div>
+                  <div className="flex flex-wrap gap-3">
+                    <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editingConn.encrypt}
+                        onChange={(e) => setEditingConn({ ...editingConn, encrypt: e.target.checked })}
+                        className="accent-sky-500"
+                      />
+                      Cifrar TLS
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editingConn.trustServerCertificate}
+                        onChange={(e) =>
+                          setEditingConn({ ...editingConn, trustServerCertificate: e.target.checked })
+                        }
+                        className="accent-sky-500"
+                      />
+                      Confiar en certificado interno
+                    </label>
+                  </div>
+                </>
+              )}
 
               {sqlTestMsg && (
                 <div
@@ -398,7 +564,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Guardar y conectar ahora
+                  Guardar y abrir chat
                 </button>
               </div>
             </div>
@@ -428,7 +594,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <label className="space-y-1">
                   <span className="text-slate-400">
-                    {draft.ai.provider === 'azure' ? 'Nombre del Deployment' : 'Modelo'}
+                    {draft.ai.provider === 'azure' ? 'Deployment' : 'Modelo'}
                   </span>
                   <input
                     list="ai-model-suggestions"
@@ -479,14 +645,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
 
               <label className="block space-y-1">
-                <span className="text-slate-400">API Key (se cifra localmente con Windows DPAPI)</span>
-                <div className="flex items-center bg-slate-950 border border-slate-700 rounded focus-within:border-sky-500">
+                <span className="text-slate-400">API Key (cifrada con Windows DPAPI)</span>
+                <div className="flex items-center bg-slate-950 border border-slate-700 rounded">
                   <input
                     type={showApiKey ? 'text' : 'password'}
                     value={draft.ai.apiKey}
                     onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, apiKey: e.target.value } })}
                     placeholder="Pega tu API Key aquí..."
-                    className="flex-1 px-2.5 py-1.5 bg-transparent text-slate-100 focus:outline-none"
+                    className="flex-1 px-2.5 py-1.5 bg-transparent text-slate-100 focus:outline-none min-w-0"
                   />
                   <button
                     type="button"
@@ -497,11 +663,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
               </label>
-
-              <p className="text-slate-400 leading-relaxed">
-                Privacidad: HelperSQL envía únicamente los nombres de tablas, columnas y llaves foráneas relevantes
-                para tu pregunta. <strong>Nunca</strong> envía los datos de tus tablas a la IA.
-              </p>
 
               {aiTestMsg && (
                 <div
@@ -527,14 +688,64 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {tab === 'window' && (
-            <div className="space-y-3">
-              <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 flex items-start gap-2">
+            <div className="space-y-4">
+              {/* Auto-Updater Card */}
+              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-slate-100">Actualizaciones desde GitHub (main)</div>
+                    <div className="text-slate-400">
+                      Versión instalada: <strong className="font-mono text-sky-400">v{appVersion}</strong>
+                      {updateInfo && !updateInfo.error && (
+                        <> · Última en GitHub: <strong className="font-mono">v{updateInfo.latestVersion}</strong></>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleCheckUpdateClick}
+                    disabled={checkingUpd || downloadingUpd}
+                    className="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${checkingUpd ? 'animate-spin' : ''}`} />
+                    Buscar
+                  </button>
+                </div>
+
+                {updStatusMsg && <div className="text-sky-300">{updStatusMsg}</div>}
+
+                {downloadingUpd && (
+                  <div className="space-y-1">
+                    <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 transition-all"
+                        style={{ width: `${downloadPct}%` }}
+                      />
+                    </div>
+                    <div className="text-right text-slate-400 font-mono">{downloadPct}%</div>
+                  </div>
+                )}
+
+                {updateInfo?.hasUpdate && updateInfo.downloadUrl && (
+                  <button
+                    onClick={handleInstallUpdateClick}
+                    disabled={downloadingUpd}
+                    className="w-full py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {downloadingUpd ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <ArrowDownCircle className="w-4 h-4" />
+                    )}
+                    Descargar e instalar v{updateInfo.latestVersion}
+                  </button>
+                )}
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
                 <div>
-                  <strong className="block">Solo lectura estricta siempre activa</strong>
-                  El motor bloquea cualquier <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>,{' '}
-                  <code>DROP</code>, <code>TRUNCATE</code>, <code>ALTER</code>, <code>EXEC</code> y{' '}
-                  <code>SELECT INTO</code> antes de tocar SQL Server.
+                  <strong>Solo lectura estricta siempre activa</strong> — bloquea escritura y DDL tanto en SQL Server
+                  como en SQLite.
                 </div>
               </div>
 
@@ -547,9 +758,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100 font-mono"
                   />
                 </label>
-
                 <label className="space-y-1">
-                  <span className="text-slate-400">Límite máximo de filas por consulta</span>
+                  <span className="text-slate-400">Máximo de filas</span>
                   <input
                     type="number"
                     min={10}
@@ -559,9 +769,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
                   />
                 </label>
-
                 <label className="space-y-1">
-                  <span className="text-slate-400">Timeout de consulta (segundos)</span>
+                  <span className="text-slate-400">Timeout SQL (segundos)</span>
                   <input
                     type="number"
                     min={5}
@@ -571,15 +780,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100"
                   />
                 </label>
-
-                <label className="flex items-center gap-2 text-slate-200 pt-5 cursor-pointer">
+                <label className="flex items-center gap-2 text-slate-200 pt-4 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={draft.alwaysOnTop}
                     onChange={(e) => setDraft({ ...draft, alwaysOnTop: e.target.checked })}
                     className="accent-sky-500"
                   />
-                  Mantener ventana siempre encima de SSMS
+                  Ventana siempre encima
                 </label>
               </div>
             </div>
@@ -587,12 +795,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2">
+        <div className="px-3.5 py-2.5 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2">
           <button
             onClick={onClose}
             className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
           >
-            Cancelar
+            Cerrar
           </button>
           <button
             onClick={handleSaveAll}

@@ -7,71 +7,311 @@ import {
   Star,
   Table2
 } from 'lucide-react';
-import { ChatMessage, ChatView } from './components/ChatView';
+import { ChatView } from './components/ChatView';
 import { DbaView } from './components/DbaView';
 import { ErDiagramView } from './components/ErDiagramView';
 import { FavoritesView } from './components/FavoritesView';
 import { KeywordModal } from './components/KeywordModal';
 import { LearnView } from './components/LearnView';
+import { NewChatModal } from './components/NewChatModal';
 import { SchemaView } from './components/SchemaView';
 import { SettingsModal } from './components/SettingsModal';
 import { TitleBar } from './components/TitleBar';
 import {
   AppSettings,
   AppView,
-  ChatTurn,
+  ChatSession,
   DatabaseSchema,
   DbaPlugin,
-  SkillLevel
+  SkillLevel,
+  SqlConnectionConfig,
+  UpdateCheckResult,
+  WindowSnapPreset
 } from './types';
 
 export const App: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [schema, setSchema] = useState<DatabaseSchema | null>(null);
+  const [schemasByConn, setSchemasByConn] = useState<Record<string, DatabaseSchema>>({});
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<AppView>('chat');
   const [dbaTab, setDbaTab] = useState<DbaPlugin>('salud');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'sql' | 'ai' | 'window'>('sql');
+  const [newChatOpen, setNewChatOpen] = useState(false);
   const [activeKeyword, setActiveKeyword] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [aiHistory, setAiHistory] = useState<ChatTurn[]>([]);
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
+  const [appVersion, setAppVersion] = useState('1.1.0');
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
 
-  useEffect(() => {
-    const boot = async () => {
-      const loaded = await window.helperSql.getSettings();
-      setSettings(loaded);
-      if (loaded.activeConnectionId) {
-        handleConnect(loaded.activeConnectionId);
-      }
-    };
-    boot();
-  }, []);
+  const persistSettings = async (next: AppSettings) => {
+    setSettings(next);
+    await window.helperSql.saveSettings(next);
+  };
 
-  const handleConnect = async (connectionId: string) => {
+  const ensureConnection = async (connectionId: string): Promise<DatabaseSchema> => {
+    const cached = schemasByConn[connectionId];
+    if (cached) return cached;
     setConnecting(true);
     setConnectError(null);
     try {
       const s = await window.helperSql.connect(connectionId);
-      setSchema(s);
-      const refreshed = await window.helperSql.getSettings();
-      setSettings(refreshed);
+      setSchemasByConn((prev) => ({ ...prev, [connectionId]: s }));
+      return s;
     } catch (err) {
-      setConnectError(err instanceof Error ? err.message : String(err));
-      setSchema(null);
+      const msg = err instanceof Error ? err.message : String(err);
+      setConnectError(msg);
+      throw new Error(msg);
     } finally {
       setConnecting(false);
     }
   };
 
-  const handleSaveSettings = async (next: AppSettings) => {
-    const saved = await window.helperSql.saveSettings(next);
-    setSettings(saved);
+  const checkForUpdates = async (): Promise<UpdateCheckResult> => {
+    const res = await window.helperSql.checkForUpdates();
+    setUpdateInfo(res);
+    return res;
+  };
+
+  useEffect(() => {
+    const boot = async () => {
+      const [loaded, ver] = await Promise.all([
+        window.helperSql.getSettings(),
+        window.helperSql.getAppVersion()
+      ]);
+      setAppVersion(ver);
+
+      // Migrate legacy single connection into an initial chat if no chats exist yet
+      let next = loaded;
+      if (next.chats.length === 0 && next.activeConnectionId) {
+        const conn = next.connections.find((c) => c.id === next.activeConnectionId);
+        if (conn) {
+          const initialChat: ChatSession = {
+            id: `chat-${Date.now()}`,
+            title: conn.name || conn.database,
+            connectionId: conn.id,
+            messages: [],
+            aiHistory: [],
+            createdAt: new Date().toISOString()
+          };
+          next = { ...next, chats: [initialChat], activeChatId: initialChat.id };
+          await window.helperSql.saveSettings(next);
+        }
+      }
+
+      setSettings(next);
+
+      // Connect the active chat's DB if present
+      const currentChat =
+        next.chats.find((c) => c.id === next.activeChatId) || next.chats[0] || null;
+      if (currentChat) {
+        ensureConnection(currentChat.connectionId).catch(() => {});
+      }
+
+      // Quietly check GitHub Releases for updates
+      checkForUpdates().catch(() => {});
+    };
+    boot();
+  }, []);
+
+  if (!settings) {
+    return (
+      <div className="h-screen w-screen bg-slate-950 text-slate-300 flex items-center justify-center text-xs">
+        Cargando HelperSQL...
+      </div>
+    );
+  }
+
+  const activeChat =
+    settings.chats.find((c) => c.id === settings.activeChatId) || settings.chats[0] || null;
+  const activeSchema = activeChat ? schemasByConn[activeChat.connectionId] || null : null;
+
+  const handleCreateChatFromConnection = async (
+    connectionId: string,
+    schemaFilter?: string,
+    customTitle?: string
+  ) => {
+    const conn = settings.connections.find((c) => c.id === connectionId);
+    if (!conn) return;
+    await ensureConnection(connectionId);
+    const title =
+      customTitle ||
+      (schemaFilter ? `${conn.database} (${schemaFilter})` : conn.name || conn.database);
+    const newChat: ChatSession = {
+      id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      title,
+      connectionId,
+      ...(schemaFilter ? { schemaFilter } : {}),
+      messages: [],
+      aiHistory: [],
+      createdAt: new Date().toISOString()
+    };
+    const next: AppSettings = {
+      ...settings,
+      activeConnectionId: connectionId,
+      chats: [...settings.chats, newChat],
+      activeChatId: newChat.id
+    };
+    await persistSettings(next);
+    setActiveView('chat');
+  };
+
+  const handleAddSqliteFiles = async (files: Array<{ name: string; filePath: string }>) => {
+    let nextConns = [...settings.connections];
+    let nextChats = [...settings.chats];
+    let lastChatId = settings.activeChatId;
+    let lastConnId = settings.activeConnectionId;
+
+    for (const file of files) {
+      let existing = nextConns.find(
+        (c) => c.engine === 'sqlite' && c.filePath?.toLowerCase() === file.filePath.toLowerCase()
+      );
+      if (!existing) {
+        existing = {
+          id: `conn-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          name: file.name.replace(/\.(db|sqlite|sqlite3|db3)$/i, ''),
+          engine: 'sqlite',
+          server: '',
+          port: 0,
+          database: file.name,
+          authMode: 'sql',
+          username: '',
+          encrypt: false,
+          trustServerCertificate: false,
+          filePath: file.filePath
+        } as SqlConnectionConfig;
+        nextConns.push(existing);
+      }
+
+      // Save settings first so main process can find the connection ID
+      const intermediate: AppSettings = {
+        ...settings,
+        connections: nextConns,
+        chats: nextChats,
+        activeChatId: lastChatId,
+        activeConnectionId: existing.id
+      };
+      await window.helperSql.saveSettings(intermediate);
+
+      const schema = await window.helperSql.connect(existing.id);
+      setSchemasByConn((prev) => ({ ...prev, [existing!.id]: schema }));
+
+      const existingChat = nextChats.find((c) => c.connectionId === existing!.id);
+      if (existingChat) {
+        lastChatId = existingChat.id;
+      } else {
+        const chat: ChatSession = {
+          id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          title: existing.name,
+          connectionId: existing.id,
+          messages: [],
+          aiHistory: [],
+          createdAt: new Date().toISOString()
+        };
+        nextChats.push(chat);
+        lastChatId = chat.id;
+      }
+      lastConnId = existing.id;
+    }
+
+    await persistSettings({
+      ...settings,
+      connections: nextConns,
+      chats: nextChats,
+      activeChatId: lastChatId,
+      activeConnectionId: lastConnId
+    });
+    setActiveView('chat');
+  };
+
+  const handleQuickSqliteFile = async () => {
+    const res = await window.helperSql.pickSqliteFile();
+    if (res.canceled || res.files.length === 0) return;
+    try {
+      await handleAddSqliteFiles(res.files);
+    } catch (err) {
+      setConnectError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleSelectChat = async (chatId: string) => {
+    const target = settings.chats.find((c) => c.id === chatId);
+    if (!target) return;
+    await persistSettings({
+      ...settings,
+      activeChatId: chatId,
+      activeConnectionId: target.connectionId
+    });
+    ensureConnection(target.connectionId).catch(() => {});
+  };
+
+  const handleCloseChat = async (chatId: string) => {
+    const remaining = settings.chats.filter((c) => c.id !== chatId);
+    const nextActive =
+      settings.activeChatId === chatId ? remaining[remaining.length - 1]?.id || null : settings.activeChatId;
+    const nextConn = remaining.find((c) => c.id === nextActive)?.connectionId || null;
+    await persistSettings({
+      ...settings,
+      chats: remaining,
+      activeChatId: nextActive,
+      activeConnectionId: nextConn
+    });
+    if (nextConn) ensureConnection(nextConn).catch(() => {});
+  };
+
+  const handleUpdateActiveChat = (updater: (chat: ChatSession) => ChatSession) => {
+    if (!activeChat) return;
+    const updatedChats = settings.chats.map((c) => (c.id === activeChat.id ? updater(c) : c));
+    const next = { ...settings, chats: updatedChats };
+    setSettings(next);
+    window.helperSql.saveSettings(next);
+  };
+
+  const handleReloadSchema = async () => {
+    if (!activeChat) return;
+    setConnecting(true);
+    setConnectError(null);
+    try {
+      const fresh = await window.helperSql.reloadSchema(activeChat.connectionId);
+      setSchemasByConn((prev) => ({ ...prev, [activeChat.connectionId]: fresh }));
+    } catch (err) {
+      setConnectError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleResetAction = async (mode: 'chat' | 'context' | 'schema') => {
+    if (mode === 'chat') {
+      handleUpdateActiveChat((c) => ({ ...c, messages: [], aiHistory: [] }));
+    } else if (mode === 'context') {
+      handleUpdateActiveChat((c) => ({
+        ...c,
+        aiHistory: [],
+        messages: [
+          ...c.messages,
+          {
+            id: `sys-${Date.now()}`,
+            role: 'assistant',
+            text: 'Contexto de conversación reiniciado. El esquema sigue cargado.'
+          }
+        ]
+      }));
+    } else if (mode === 'schema') {
+      await handleReloadSchema();
+    }
+  };
+
+  const handleOpenSettings = (tab: 'sql' | 'ai' | 'window' = 'sql') => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
+
+  const handleSnapWindow = async (preset: WindowSnapPreset) => {
+    await window.helperSql.windowSnap(preset);
   };
 
   const handleToggleAlwaysOnTop = async () => {
-    if (!settings) return;
     const flag = !settings.alwaysOnTop;
     await window.helperSql.windowSetAlwaysOnTop(flag);
     setSettings({ ...settings, alwaysOnTop: flag });
@@ -87,49 +327,14 @@ export const App: React.FC = () => {
     const updated = await window.helperSql.toggleFavorite({
       title,
       sql,
-      database: schema?.database || 'SQL Server'
+      database: activeSchema?.database || 'SQL'
     });
     setSettings(updated);
   };
 
   const handleChangeSkillLevel = async (level: SkillLevel) => {
-    if (!settings) return;
     const saved = await window.helperSql.saveSettings({ ...settings, skillLevel: level });
     setSettings(saved);
-  };
-
-  const handleReloadSchema = async () => {
-    if (!schema) return;
-    setConnecting(true);
-    try {
-      const fresh = await window.helperSql.reloadSchema();
-      setSchema(fresh);
-    } catch (err) {
-      setConnectError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setConnecting(false);
-    }
-  };
-
-  const handleResetAction = async (mode: 'chat' | 'context' | 'schema' | 'bounds') => {
-    if (mode === 'chat') {
-      setMessages([]);
-      setAiHistory([]);
-    } else if (mode === 'context') {
-      setAiHistory([]);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `sys-${Date.now()}`,
-          role: 'assistant',
-          text: 'Contexto de conversación reiniciado. El esquema SQL Server sigue cargado.'
-        }
-      ]);
-    } else if (mode === 'schema') {
-      await handleReloadSchema();
-    } else if (mode === 'bounds') {
-      await window.helperSql.windowCenter();
-    }
   };
 
   const handleSendCommandToChat = (cmd: string) => {
@@ -137,20 +342,12 @@ export const App: React.FC = () => {
     setPendingCommand(cmd);
   };
 
-  if (!settings) {
-    return (
-      <div className="h-screen w-screen bg-slate-950 text-slate-300 flex items-center justify-center text-xs">
-        Cargando HelperSQL...
-      </div>
-    );
-  }
-
   const navItems: Array<{ id: AppView; label: string; icon: React.ReactNode }> = [
-    { id: 'chat', label: 'Chat SQL', icon: <MessageSquare className="w-4 h-4" /> },
+    { id: 'chat', label: 'Chats SQL', icon: <MessageSquare className="w-4 h-4" /> },
     { id: 'schema', label: 'Esquema y Relaciones', icon: <Table2 className="w-4 h-4" /> },
     { id: 'diagram', label: 'Diagrama ER', icon: <Network className="w-4 h-4" /> },
     { id: 'dba', label: 'Plugins DBA', icon: <Activity className="w-4 h-4" /> },
-    { id: 'learn', label: 'Aprender T-SQL', icon: <BookOpen className="w-4 h-4" /> },
+    { id: 'learn', label: 'Recetario SQL', icon: <BookOpen className="w-4 h-4" /> },
     { id: 'favs', label: 'Favoritos y Auditoría', icon: <Star className="w-4 h-4" /> }
   ];
 
@@ -158,30 +355,32 @@ export const App: React.FC = () => {
     <div className="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 border border-slate-800 overflow-hidden">
       <TitleBar
         settings={settings}
-        schema={schema}
+        schema={activeSchema}
         connecting={connecting}
-        onSelectConnection={handleConnect}
-        onOpenSettings={() => setSettingsOpen(true)}
+        updateInfo={updateInfo}
+        onOpenSettings={handleOpenSettings}
+        onOpenNewChat={() => setNewChatOpen(true)}
         onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
         onOpacityChange={(val) => window.helperSql.windowSetOpacity(val)}
         onResetAction={handleResetAction}
+        onSnapWindow={handleSnapWindow}
       />
 
       {connectError && (
-        <div className="px-3 py-1.5 bg-rose-950/70 border-b border-rose-500/40 text-rose-200 text-xs flex items-center justify-between gap-2 shrink-0">
-          <span className="truncate">Error de conexión SQL Server: {connectError}</span>
+        <div className="px-2.5 py-1 bg-rose-950/70 border-b border-rose-500/40 text-rose-200 text-[11px] flex items-center justify-between gap-2 shrink-0">
+          <span className="truncate">{connectError}</span>
           <button
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => handleOpenSettings('sql')}
             className="underline font-medium shrink-0 cursor-pointer"
           >
-            Revisar ajustes
+            Ajustes
           </button>
         </div>
       )}
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Left Sidebar */}
-        <nav className="w-12 bg-slate-900 border-r border-slate-800 flex flex-col items-center py-2.5 gap-2 shrink-0">
+        {/* Compact Responsive Rail */}
+        <nav className="w-10 sm:w-12 bg-slate-900 border-r border-slate-800 flex flex-col items-center py-2 gap-1.5 shrink-0">
           {navItems.map((item) => {
             const active = activeView === item.id;
             return (
@@ -189,36 +388,33 @@ export const App: React.FC = () => {
                 key={item.id}
                 onClick={() => setActiveView(item.id)}
                 title={item.label}
-                className={`relative w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                   active
                     ? 'bg-sky-600 text-white'
                     : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                 }`}
               >
                 {item.icon}
-                {item.id === 'learn' && settings.learnedKeywords.length > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
-                    {settings.learnedKeywords.length}
-                  </span>
-                )}
               </button>
             );
           })}
         </nav>
 
-        {/* Active View */}
         {activeView === 'chat' && (
           <ChatView
             settings={settings}
-            schema={schema}
-            messages={messages}
-            setMessages={setMessages}
-            aiHistory={aiHistory}
-            setAiHistory={setAiHistory}
+            chats={settings.chats}
+            activeChat={activeChat}
+            schema={activeSchema}
+            onSelectChat={handleSelectChat}
+            onCloseChat={handleCloseChat}
+            onOpenNewChat={() => setNewChatOpen(true)}
+            onQuickSqliteFile={handleQuickSqliteFile}
+            onUpdateActiveChat={handleUpdateActiveChat}
             onOpenKeyword={handleOpenKeyword}
             onToggleFavorite={handleToggleFavorite}
             onChangeSkillLevel={handleChangeSkillLevel}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={handleOpenSettings}
             onSwitchView={(view, nextDbaTab) => {
               if (nextDbaTab) setDbaTab(nextDbaTab);
               setActiveView(view);
@@ -231,18 +427,29 @@ export const App: React.FC = () => {
 
         {activeView === 'schema' && (
           <SchemaView
-            schema={schema}
+            connectionId={activeChat?.connectionId || null}
+            schema={activeSchema}
+            schemaFilter={activeChat?.schemaFilter}
             onReloadSchema={handleReloadSchema}
             onSendCommandToChat={handleSendCommandToChat}
           />
         )}
 
         {activeView === 'diagram' && (
-          <ErDiagramView schema={schema} onSendCommandToChat={handleSendCommandToChat} />
+          <ErDiagramView
+            schema={activeSchema}
+            schemaFilter={activeChat?.schemaFilter}
+            onSendCommandToChat={handleSendCommandToChat}
+          />
         )}
 
         {activeView === 'dba' && (
-          <DbaView schema={schema} activeTab={dbaTab} onChangeTab={setDbaTab} />
+          <DbaView
+            connectionId={activeChat?.connectionId || null}
+            schema={activeSchema}
+            activeTab={dbaTab}
+            onChangeTab={setDbaTab}
+          />
         )}
 
         {activeView === 'learn' && (
@@ -265,12 +472,29 @@ export const App: React.FC = () => {
         onClose={() => setActiveKeyword(null)}
       />
 
+      <NewChatModal
+        open={newChatOpen}
+        connections={settings.connections}
+        schemasByConn={schemasByConn}
+        onClose={() => setNewChatOpen(false)}
+        onCreateChatFromConnection={handleCreateChatFromConnection}
+        onAddSqliteFiles={handleAddSqliteFiles}
+        onOpenSqlSettings={() => handleOpenSettings('sql')}
+      />
+
       <SettingsModal
         open={settingsOpen}
+        initialTab={settingsTab}
         settings={settings}
+        appVersion={appVersion}
+        updateInfo={updateInfo}
         onClose={() => setSettingsOpen(false)}
-        onSaveSettings={handleSaveSettings}
-        onConnectNow={handleConnect}
+        onSaveSettings={persistSettings}
+        onConnectAndOpenChat={async (connId) => {
+          await handleCreateChatFromConnection(connId);
+        }}
+        onAddSqliteFiles={handleAddSqliteFiles}
+        onCheckForUpdates={checkForUpdates}
       />
     </div>
   );

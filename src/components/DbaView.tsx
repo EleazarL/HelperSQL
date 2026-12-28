@@ -3,30 +3,31 @@ import { AlertTriangle, Download, Loader2, RefreshCw } from 'lucide-react';
 import { DatabaseSchema, DbaPlugin, QueryResult } from '../types';
 
 interface DbaViewProps {
+  connectionId: string | null;
   schema: DatabaseSchema | null;
   activeTab: DbaPlugin;
   onChangeTab: (tab: DbaPlugin) => void;
 }
 
 const TABS: Array<{ id: DbaPlugin; label: string; desc: string }> = [
-  { id: 'salud', label: '/salud', desc: 'Sesiones activas, bloqueos y esperas (sys.dm_exec_requests)' },
-  { id: 'indices', label: '/indices', desc: 'Fragmentación de índices >= 100 páginas (REORGANIZE / REBUILD)' },
-  { id: 'jobs', label: '/jobs', desc: 'Estado y último resultado de SQL Server Agent Jobs (msdb)' },
-  { id: 'backups', label: '/backups', desc: 'Últimos respaldos FULL / DIFF / LOG por base de datos' },
-  { id: 'espacio', label: '/espacio', desc: 'Top 30 tablas por tamaño en MB y conteo de filas' }
+  { id: 'salud', label: '/salud', desc: 'Sesiones activas, bloqueos y esperas (SQL Server)' },
+  { id: 'indices', label: '/indices', desc: 'Índices y fragmentación' },
+  { id: 'jobs', label: '/jobs', desc: 'Estado y último resultado de SQL Server Agent Jobs' },
+  { id: 'backups', label: '/backups', desc: 'Últimos respaldos FULL / DIFF / LOG' },
+  { id: 'espacio', label: '/espacio', desc: 'Tablas ordenadas por tamaño / filas' }
 ];
 
-export const DbaView: React.FC<DbaViewProps> = ({ schema, activeTab, onChangeTab }) => {
+export const DbaView: React.FC<DbaViewProps> = ({ connectionId, schema, activeTab, onChangeTab }) => {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadPlugin = async (plugin: DbaPlugin) => {
-    if (!schema) return;
+    if (!schema || !connectionId) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await window.helperSql.runDbaPlugin(plugin);
+      const res = await window.helperSql.runDbaPlugin(connectionId, plugin);
       setResult(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -37,10 +38,10 @@ export const DbaView: React.FC<DbaViewProps> = ({ schema, activeTab, onChangeTab
   };
 
   useEffect(() => {
-    if (schema) {
+    if (schema && connectionId) {
       loadPlugin(activeTab);
     }
-  }, [schema?.database, activeTab]);
+  }, [connectionId, schema?.database, activeTab]);
 
   const handleExportCsv = async () => {
     if (!result || result.columns.length === 0) return;

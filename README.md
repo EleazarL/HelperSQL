@@ -14,35 +14,19 @@ Está pensada para gestores de sistemas, soporte y desarrolladores que trabajan 
 
 ## Características principales
 
-- **Ventana flotante nativa de Windows:** arrastrable, redimensionable, opacidad ajustable, fijable siempre encima de SSMS, ícono en la bandeja del sistema y atajo global **`Ctrl + Shift + Espacio`**.
-- **Conexión real a Microsoft SQL Server (`mssql`):**
-  - Autenticación de **SQL Server** y **Windows / Dominio (NTLM)**.
-  - Soporte para instancias nombradas (`SERVIDOR\INSTANCIA`), puertos personalizados, TLS/Encrypt y certificados de red interna.
-  - Introspección real de `sys.tables`, `sys.columns`, `sys.foreign_keys`, `sys.indexes`, `sys.extended_properties` y `sys.objects`.
+- **Ventana flotante adaptable y compacta (desde `320×360`):** arrastrable, redimensionable, botones rápidos para acomodar en **esquina inferior derecha (Mini)**, **esquina superior derecha** o **panel lateral derecho**, opacidad ajustable, ícono en la bandeja del sistema y atajo global **`Ctrl + Shift + Espacio`**.
+- **Múltiples chats independientes (1 chat por BD o por esquema):** mantén conversaciones separadas al mismo tiempo (ej. Chat 1 en SQL Server `VentasDB [dbo]`, Chat 2 en `ERP [rrhh]` y Chat 3 en un archivo `SQLite`).
+- **Conexión real a SQL Server (`mssql`) y SQLite (`sql.js`):**
+  - **SQL Server:** autenticación SQL y Windows/Dominio (NTLM), instancias nombradas (`SERVIDOR\INSTANCIA`), TLS y certificados internos.
+  - **SQLite:** abre archivos `.db` / `.sqlite` / `.sqlite3` o **escanea una carpeta completa** para crear chats por archivo en solo lectura (en memoria, sin modificar tus archivos).
 - **Seguridad — Solo lectura estricta siempre:**
-  - Validador T-SQL de doble capa (análisis léxico con limpieza de comentarios/cadenas + AST `node-sql-parser` dialecto `TransactSQL`).
-  - Bloquea antes de tocar SQL Server cualquier `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `DROP`, `TRUNCATE`, `ALTER`, `CREATE`, `EXEC`, `SELECT INTO` o inyección de múltiples sentencias.
+  - Validador multi-dialecto (T-SQL + SQLite) de doble capa que bloquea cualquier `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `DROP`, `TRUNCATE`, `ALTER`, `CREATE`, `EXEC`, `PRAGMA`, `VACUUM` o `SELECT INTO`.
   - Límite máximo de filas y timeout configurables + log de auditoría local.
-- **IA en la nube (sin enviar datos de tus tablas):**
-  - Compatible con **OpenAI**, **Azure OpenAI** y **Google Gemini**.
-  - Solo envía los metadatos relevantes del esquema (nombres de tablas, columnas y llaves foráneas), **nunca** los registros de tus tablas.
-  - Desambiguación interactiva (*"¿Te refieres a `dbo.Productos`?"*) y corrección automática cuando SQL Server devuelve un error.
-- **Aprende T-SQL mientras trabajas:**
-  - Botón **`?`** interactivo junto a cada cláusula (`SELECT`, `TOP`, `INNER JOIN`, `LEFT JOIN`, `WHERE`, `LIKE`, `GROUP BY`, `HAVING`, `ORDER BY`, `WITH`…) con 3 niveles: *Principiante*, *Intermedio* y *Experto*.
-  - Panel **"Lo que ya sabes"** con tu progreso persistente y glosario personal.
-- **Plugins integrados (escribe `/` en el chat):**
-  - `/esquema Tabla` — columnas, tipos, PK, FK, índices, conteo de filas y tamaño en MB.
-  - `/relaciones TablaA TablaB` — calcula el camino mínimo de llaves foráneas (directo o multi-salto) y arma el `INNER JOIN` exacto.
-  - `/diagrama` — diagrama Entidad-Relación (ER) interactivo en SVG con búsqueda, zoom y exportación `.svg`.
-  - `/buscar texto` — busca tablas, columnas, vistas y procedimientos en toda la BD.
-  - `/sp dbo.NombreSP` — lee y explica procedimientos almacenados o vistas.
-  - `/salud` — sesiones activas, bloqueos y esperas (`sys.dm_exec_requests`).
-  - `/indices` — fragmentación de índices y recomendación `REORGANIZE` / `REBUILD`.
-  - `/jobs` — estado y último resultado de SQL Server Agent Jobs (`msdb`).
-  - `/backups` — último respaldo FULL / DIFF / LOG por base de datos y alertas.
-  - `/espacio` — Top 30 tablas por tamaño en MB y filas.
-  - Dictado por voz (micrófono) + exportación de resultados a **CSV** + favoritos.
-- **Credenciales cifradas en Windows:** tus contraseñas SQL y tu API Key de IA se cifran localmente con **Windows DPAPI** (`safeStorage`).
+- **IA en la nube (sin enviar datos de tus tablas):** compatible con **OpenAI**, **Azure OpenAI** y **Google Gemini**. Solo envía los metadatos relevantes del esquema.
+- **Recetario SQL / T-SQL integrado:** buscador instantáneo, categorías por tipo (*Consultas, Filtros, Uniones, Agregación, Ventana, Fechas y Texto, Lógica y CTEs*), recetas **más populares** listas para copiar y botones **`?`** por palabra clave.
+- **Actualización directa desde la aplicación:** cada push a `main` genera automáticamente un nuevo Release en GitHub que HelperSQL detecta, descarga con barra de progreso e instala desde **Ajustes → Ventana y Actualización**.
+- **Plugins integrados (`/`):** `/esquema`, `/relaciones`, `/diagrama` (SVG exportable), `/buscar`, `/sp`, `/salud`, `/indices`, `/jobs`, `/backups`, `/espacio`, dictado por voz, exportación CSV y favoritos.
+- **Credenciales cifradas:** contraseñas SQL y API Key cifradas localmente con **Windows DPAPI** (`safeStorage`).
 
 ---
 

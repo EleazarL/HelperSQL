@@ -13,6 +13,8 @@ interface WindowBounds {
 const DEFAULT_SETTINGS: AppSettings = {
   connections: [],
   activeConnectionId: null,
+  chats: [],
+  activeChatId: null,
   ai: {
     provider: 'openai',
     apiKey: '',
@@ -38,7 +40,7 @@ function encryptSecret(plain: string): string {
       return 'enc:' + safeStorage.encryptString(plain).toString('base64');
     }
   } catch {
-    // Fallback if OS keyring unavailable in headless test
+    // Fallback if OS keyring unavailable
   }
   return 'b64:' + Buffer.from(plain, 'utf8').toString('base64');
 }
@@ -85,8 +87,10 @@ export class StoreService {
         },
         connections: (raw.connections || []).map((c: SqlConnectionConfig) => ({
           ...c,
+          engine: c.engine || 'sqlserver',
           password: decryptSecret(c.password)
-        }))
+        })),
+        chats: Array.isArray(raw.chats) ? raw.chats : []
       };
       return merged;
     } catch {
@@ -103,7 +107,13 @@ export class StoreService {
       },
       connections: settings.connections.map((c) => ({
         ...c,
+        engine: c.engine || 'sqlserver',
         password: encryptSecret(c.password || '')
+      })),
+      chats: (settings.chats || []).slice(0, 25).map((chat) => ({
+        ...chat,
+        messages: (chat.messages || []).slice(-60),
+        aiHistory: (chat.aiHistory || []).slice(-16)
       })),
       auditLog: (settings.auditLog || []).slice(0, 200)
     };
@@ -152,12 +162,12 @@ export class StoreService {
     try {
       if (fs.existsSync(this.boundsPath)) {
         const parsed = JSON.parse(fs.readFileSync(this.boundsPath, 'utf8')) as WindowBounds;
-        if (parsed.width >= 420 && parsed.height >= 480) return parsed;
+        if (parsed.width >= 320 && parsed.height >= 360) return parsed;
       }
     } catch {
       // ignore
     }
-    return { width: 820, height: 640 };
+    return { width: 460, height: 640 };
   }
 
   saveWindowBounds(bounds: WindowBounds): void {

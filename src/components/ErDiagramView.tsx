@@ -4,10 +4,15 @@ import { DatabaseSchema, TableMeta } from '../types';
 
 interface ErDiagramViewProps {
   schema: DatabaseSchema | null;
+  schemaFilter?: string;
   onSendCommandToChat: (cmd: string) => void;
 }
 
-export const ErDiagramView: React.FC<ErDiagramViewProps> = ({ schema, onSendCommandToChat }) => {
+export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
+  schema,
+  schemaFilter,
+  onSendCommandToChat
+}) => {
   const [filterText, setFilterText] = useState('');
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -15,7 +20,9 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({ schema, onSendComm
   const visibleTables = useMemo<TableMeta[]>(() => {
     if (!schema) return [];
     const q = filterText.trim().toLowerCase();
-    let list = schema.tables;
+    let list = schemaFilter
+      ? schema.tables.filter((t) => t.schema.toLowerCase() === schemaFilter.toLowerCase())
+      : schema.tables;
     if (q) {
       const matched = new Set(
         list.filter((t) => t.fullName.toLowerCase().includes(q)).map((t) => t.fullName)

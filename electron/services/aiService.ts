@@ -7,9 +7,18 @@ import {
   TableMeta
 } from './types';
 
-function selectRelevantTables(schema: DatabaseSchema, userText: string, maxTables = 35): TableMeta[] {
-  if (schema.tables.length <= maxTables) {
-    return schema.tables;
+function selectRelevantTables(
+  schema: DatabaseSchema,
+  userText: string,
+  schemaFilter?: string,
+  maxTables = 35
+): TableMeta[] {
+  const scoped = schemaFilter
+    ? schema.tables.filter((t) => t.schema.toLowerCase() === schemaFilter.toLowerCase())
+    : schema.tables;
+
+  if (scoped.length <= maxTables) {
+    return scoped;
   }
 
   const tokens = userText
@@ -19,7 +28,7 @@ function selectRelevantTables(schema: DatabaseSchema, userText: string, maxTable
     .split(/[^a-z0-9_]+/)
     .filter((t) => t.length >= 3);
 
-  const scored = schema.tables.map((t) => {
+  const scored = scoped.map((t) => {
     let score = 0;
     const tblLower = t.fullName.toLowerCase();
     const descLower = (t.description || '').toLowerCase();
@@ -41,16 +50,15 @@ function selectRelevantTables(schema: DatabaseSchema, userText: string, maxTable
     picked.set(item.table.fullName, item.table);
   }
 
-  // Pull 1-hop FK neighbors so JOIN paths stay visible to the AI
   const initialNames = new Set(picked.keys());
   for (const fk of schema.foreignKeys) {
     if (picked.size >= maxTables) break;
     if (initialNames.has(fk.fromFullName) && !picked.has(fk.toFullName)) {
-      const target = schema.tables.find((t) => t.fullName === fk.toFullName);
+      const target = scoped.find((t) => t.fullName === fk.toFullName);
       if (target) picked.set(target.fullName, target);
     }
     if (initialNames.has(fk.toFullName) && !picked.has(fk.fromFullName)) {
-      const src = schema.tables.find((t) => t.fullName === fk.fromFullName);
+      const src = scoped.find((t) => t.fullName === fk.fromFullName);
       if (src) picked.set(src.fullName, src);
     }
   }
@@ -58,11 +66,16 @@ function selectRelevantTables(schema: DatabaseSchema, userText: string, maxTable
   return Array.from(picked.values());
 }
 
-function serializeSchemaForPrompt(schema: DatabaseSchema, userText: string): string {
-  const tables = selectRelevantTables(schema, userText);
+function serializeSchemaForPrompt(
+  schema: DatabaseSchema,
+  userText: string,
+  schemaFilter?: string
+): string {
+  const tables = selectRelevantTables(schema, userText, schemaFilter);
   const included = new Set(tables.map((t) => t.fullName));
 
   const tableLines = tables.map((t) => {
+    const label = schema.engine === 'sqlite' ? t.name : t.fullName;
     const cols = t.columns
       .map((c) => {
         const flags = [c.isPrimaryKey ? 'PK' : '', c.isForeignKey ? `FK->${c.fkTarget}` : '']
@@ -71,15 +84,18 @@ function serializeSchemaForPrompt(schema: DatabaseSchema, userText: string): str
         return `${c.name}:${c.dataType}${flags ? `[${flags}]` : ''}`;
       })
       .join(', ');
-    return `- ${t.fullName} (~${t.rowCount} filas)${t.description ? ` "${t.description}"` : ''}: ${cols}`;
+    return `- ${label} (~${t.rowCount} filas)${t.description ? ` "${t.description}"` : ''}: ${cols}`;
   });
 
   const fkLines = schema.foreignKeys
     .filter((fk) => included.has(fk.fromFullName) && included.has(fk.toFullName))
     .map((fk) => `- ${fk.fromFullName}.${fk.fromColumn} -> ${fk.toFullName}.${fk.toColumn}`);
 
+  const motor = schema.engine === 'sqlite' ? 'SQLite' : 'Microsoft SQL Server (T-SQL)';
+  const scopeNote = schemaFilter ? ` | Esquema enfocado: ${schemaFilter}` : '';
+
   return [
-    `Base de datos SQL Server: ${schema.database} (${schema.tables.length} tablas en total; mostrando ${tables.length} relevantes)`,
+    `Motor: ${motor} | Base de datos: ${schema.database}${scopeNote} (mostrando ${tables.length} tabla(s))`,
     'Tablas y columnas:',
     ...tableLines,
     ...(fkLines.length ? ['Relaciones FK:', ...fkLines] : [])
@@ -161,7 +177,6 @@ async function callCloudLlm(
     return content;
   }
 
-  // Google Gemini REST API
   const model = ai.model.trim() || 'gemini-2.0-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(ai.apiKey.trim())}`;
   const res = await fetch(url, {
@@ -220,15 +235,21 @@ export async function askSqlAssistant(
   schema: DatabaseSchema,
   history: ChatTurn[],
   userMessage: string,
-  skillLevel: SkillLevel
+  skillLevel: SkillLevel,
+  schemaFilter?: string
 ): Promise<AiQueryResponse> {
-  const schemaContext = serializeSchemaForPrompt(schema, userMessage);
-  const systemPrompt = `Eres HelperSQL, un asistente experto en Microsoft SQL Server (T-SQL) para un gestor de sistemas.
+  const schemaContext = serializeSchemaForPrompt(schema, userMessage, schemaFilter);
+  const dialectRule =
+    schema.engine === 'sqlite'
+      ? 'Genera SQL válido para SQLite (usa LIMIT 100 al final cuando no haya agregación ni límite explícito; NO uses TOP ni dbo.).'
+      : 'Genera T-SQL válido para Microsoft SQL Server (incluye TOP 100 cuando no haya agregación ni TOP explícito, usa alias claros y nombres con esquema como dbo.Tabla).';
+
+  const systemPrompt = `Eres HelperSQL, un asistente experto en bases de datos SQL para un gestor de sistemas.
 Reglas estrictas:
-1. SOLO LECTURA ESTRICTA: Jamás generes INSERT, UPDATE, DELETE, DROP, TRUNCATE, ALTER, CREATE, EXEC ni SELECT INTO. Si el usuario pide modificar o borrar datos, explica amablemente que la aplicación es estrictamente de solo lectura por seguridad y no generes SQL de escritura.
-2. Usa ÚNICAMENTE tablas y columnas que existan exactamente en el esquema proporcionado. Nunca inventes nombres de tablas o columnas.
-3. Si la petición es ambigua y hay 2 o más tablas candidatas (o el usuario no especificó de cuál tabla sacar un dato), pon "needsClarification": true, lista las tablas candidatas reales en "candidateTables" (ej. ["dbo.Productos", "dbo.Inventario"]) y pregunta brevemente cuál usar, sin inventar el query todavía.
-4. Cuando esté claro, genera T-SQL válido para SQL Server (incluye TOP 100 cuando no haya agregación ni TOP explícito, usa alias claros y nombres con esquema como dbo.Tabla).
+1. SOLO LECTURA ESTRICTA: Jamás generes INSERT, UPDATE, DELETE, DROP, TRUNCATE, ALTER, CREATE, EXEC, PRAGMA ni SELECT INTO. Si el usuario pide modificar o borrar datos, explica amablemente que la aplicación es estrictamente de solo lectura por seguridad y no generes SQL de escritura.
+2. Usa ÚNICAMENTE tablas y columnas que existan exactamente en el esquema proporcionado. Nunca inventes nombres.
+3. Si la petición es ambigua y hay 2 o más tablas candidatas, pon "needsClarification": true, lista las tablas reales en "candidateTables" y pregunta brevemente cuál usar.
+4. ${dialectRule}
 5. Adapta las explicaciones al nivel "${skillLevel}" en español claro.
 6. Responde SIEMPRE en JSON estricto con este formato:
 {
@@ -236,7 +257,7 @@ Reglas estrictas:
   "needsClarification": false,
   "candidateTables": [],
   "title": "Título corto de la consulta",
-  "sql": "SELECT TOP 100 ...;",
+  "sql": "SELECT ...;",
   "explanation": ["Paso 1...", "Paso 2..."]
 }
 Si no corresponde generar SQL, omite "sql" o déjalo vacío.
@@ -257,7 +278,7 @@ ${schemaContext}`;
       needsClarification: Boolean(parsed.needsClarification),
       candidateTables: Array.isArray(parsed.candidateTables) ? parsed.candidateTables : [],
       sql: parsed.sql?.trim() || undefined,
-      title: parsed.title?.trim() || 'Consulta T-SQL',
+      title: parsed.title?.trim() || 'Consulta SQL',
       explanation: Array.isArray(parsed.explanation) ? parsed.explanation : undefined
     };
   } catch {
@@ -275,15 +296,15 @@ export async function explainSqlWithAi(
   skillLevel: SkillLevel,
   objectName?: string
 ): Promise<string> {
-  const systemPrompt = `Eres un tutor de SQL Server (T-SQL). Explica el código SQL en español claro para nivel "${skillLevel}".
+  const systemPrompt = `Eres un tutor de SQL (T-SQL y SQLite). Explica el código SQL en español claro para nivel "${skillLevel}".
 Organiza la explicación en:
 1. Qué hace en una frase.
-2. Desglose paso a paso por bloque/cláusula.
-3. Consejos prácticos o posibles puntos de atención (rendimiento, filtros, JOINs).`;
+2. Desglose paso a paso por cláusula.
+3. Consejos prácticos de rendimiento o buenas prácticas.`;
 
   const prompt = objectName
-    ? `Explícame este objeto de SQL Server (${objectName}):\n\n${sqlText}`
-    : `Explícame esta consulta T-SQL paso a paso:\n\n${sqlText}`;
+    ? `Explícame este objeto SQL (${objectName}):\n\n${sqlText}`
+    : `Explícame esta consulta SQL paso a paso:\n\n${sqlText}`;
 
   return callCloudLlm(ai, systemPrompt, [{ role: 'user', content: prompt }], false);
 }
@@ -292,10 +313,12 @@ export async function fixSqlErrorWithAi(
   ai: AiConfig,
   schema: DatabaseSchema,
   failedSql: string,
-  sqlError: string
+  sqlError: string,
+  schemaFilter?: string
 ): Promise<AiQueryResponse> {
-  const schemaContext = serializeSchemaForPrompt(schema, `${failedSql} ${sqlError}`);
-  const systemPrompt = `Eres un experto en T-SQL de SQL Server. Corrige la consulta de SOLO LECTURA que falló basándote en el error exacto y el esquema real.
+  const schemaContext = serializeSchemaForPrompt(schema, `${failedSql} ${sqlError}`, schemaFilter);
+  const dialect = schema.engine === 'sqlite' ? 'SQLite' : 'Microsoft SQL Server (T-SQL)';
+  const systemPrompt = `Eres un experto en ${dialect}. Corrige la consulta de SOLO LECTURA que falló basándote en el error exacto y el esquema real.
 Responde en JSON estricto:
 {
   "message": "Por qué falló y cómo se corrigió",
@@ -315,7 +338,7 @@ ${schemaContext}`;
     [
       {
         role: 'user',
-        content: `Consulta que falló:\n${failedSql}\n\nError de SQL Server:\n${sqlError}`
+        content: `Consulta que falló:\n${failedSql}\n\nError del motor SQL:\n${sqlError}`
       }
     ],
     true

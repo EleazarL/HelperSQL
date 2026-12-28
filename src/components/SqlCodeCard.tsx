@@ -15,6 +15,7 @@ import { SORTED_GLOSSARY_KEYS } from '../data/glossary';
 import { QueryResult, SkillLevel } from '../types';
 
 interface SqlCodeCardProps {
+  connectionId: string;
   title: string;
   sql: string;
   database: string;
@@ -32,6 +33,7 @@ const KEYWORD_REGEX = new RegExp(
 );
 
 export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
+  connectionId,
   title,
   sql,
   database,
@@ -90,7 +92,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
     setRunning(true);
     setError(null);
     try {
-      const res = await window.helperSql.executeQuery(sql);
+      const res = await window.helperSql.executeQuery(connectionId, sql);
       setResult(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

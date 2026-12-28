@@ -1,7 +1,7 @@
-import { ForeignKeyMeta, RelationPathResult, RelationStep, TableMeta } from './types';
+import { DbEngine, ForeignKeyMeta, RelationPathResult, RelationStep, TableMeta } from './types';
 
 function resolveTableName(tables: TableMeta[], query: string): TableMeta | undefined {
-  const q = query.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const q = query.trim().toLowerCase().replace(/^\[|\]$|^"|"$/g, '');
   return (
     tables.find((t) => t.fullName.toLowerCase() === q) ||
     tables.find((t) => t.name.toLowerCase() === q) ||
@@ -28,7 +28,11 @@ function makeAlias(tableName: string, used: Set<string>): string {
   return finalAlias;
 }
 
-export function buildJoinSql(startFullName: string, edges: RelationStep[]): string {
+export function buildJoinSql(
+  startFullName: string,
+  edges: RelationStep[],
+  engine: DbEngine = 'sqlserver'
+): string {
   const aliases = new Map<string, string>();
   const used = new Set<string>();
 
@@ -41,35 +45,44 @@ export function buildJoinSql(startFullName: string, edges: RelationStep[]): stri
     return alias;
   };
 
-  const formatIdent = (fullName: string) => {
+  const formatTable = (fullName: string) => {
     const [schema, table] = fullName.includes('.') ? fullName.split('.') : ['dbo', fullName];
+    if (engine === 'sqlite') {
+      return `"${table}"`;
+    }
     return `[${schema}].[${table}]`;
   };
 
+  const formatCol = (col: string) => (engine === 'sqlite' ? `"${col}"` : `[${col}]`);
+
   const a0 = getAlias(startFullName);
-  const lines = [`SELECT TOP 100 ${a0}.*`, `FROM ${formatIdent(startFullName)} AS ${a0}`];
+  const lines =
+    engine === 'sqlite'
+      ? [`SELECT ${a0}.*`, `FROM ${formatTable(startFullName)} AS ${a0}`]
+      : [`SELECT TOP 100 ${a0}.*`, `FROM ${formatTable(startFullName)} AS ${a0}`];
 
   for (const edge of edges) {
     const aFrom = getAlias(edge.from);
     const aTo = getAlias(edge.to);
     const fk = edge.fk;
-    const leftCol = fk.fromFullName === edge.from ? `[${fk.fromColumn}]` : `[${fk.toColumn}]`;
-    const rightCol = fk.fromFullName === edge.from ? `[${fk.toColumn}]` : `[${fk.fromColumn}]`;
-    lines.push(`INNER JOIN ${formatIdent(edge.to)} AS ${aTo} ON ${aFrom}.${leftCol} = ${aTo}.${rightCol}`);
+    const leftCol = fk.fromFullName === edge.from ? formatCol(fk.fromColumn) : formatCol(fk.toColumn);
+    const rightCol = fk.fromFullName === edge.from ? formatCol(fk.toColumn) : formatCol(fk.fromColumn);
+    lines.push(`INNER JOIN ${formatTable(edge.to)} AS ${aTo} ON ${aFrom}.${leftCol} = ${aTo}.${rightCol}`);
+  }
+
+  if (engine === 'sqlite') {
+    lines.push('LIMIT 100');
   }
 
   return `${lines.join('\n')};`;
 }
 
-/**
- * Finds the shortest foreign-key relationship path (direct or multi-hop)
- * between two tables in a real SQL Server database schema.
- */
 export function findRelationPath(
   tables: TableMeta[],
   foreignKeys: ForeignKeyMeta[],
   tableAInput: string,
-  tableBInput: string
+  tableBInput: string,
+  engine: DbEngine = 'sqlserver'
 ): RelationPathResult {
   const tableA = resolveTableName(tables, tableAInput);
   const tableB = resolveTableName(tables, tableBInput);
@@ -108,7 +121,7 @@ export function findRelationPath(
           found: true,
           path,
           edges: nextEdges,
-          joinSql: buildJoinSql(tableA.fullName, nextEdges)
+          joinSql: buildJoinSql(tableA.fullName, nextEdges, engine)
         };
       }
       visited.add(neighbor.next);

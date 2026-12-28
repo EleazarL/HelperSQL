@@ -15,28 +15,57 @@ const api = {
     ipcRenderer.invoke('settings:toggleFavorite', fav),
   markKeywordLearned: (keyword: string) => ipcRenderer.invoke('settings:learnKeyword', keyword),
 
-  // SQL Server
+  // Multi-DB Connections (SQL Server + SQLite)
   testConnection: (cfg: SqlConnectionConfig) => ipcRenderer.invoke('sql:test', cfg),
   connect: (connectionId: string) => ipcRenderer.invoke('sql:connect', connectionId),
-  disconnect: () => ipcRenderer.invoke('sql:disconnect'),
-  reloadSchema: () => ipcRenderer.invoke('sql:reloadSchema'),
-  getSchema: () => ipcRenderer.invoke('sql:getSchema'),
-  executeQuery: (sqlText: string) => ipcRenderer.invoke('sql:execute', sqlText),
-  findRelations: (tableA: string, tableB: string) =>
-    ipcRenderer.invoke('sql:findRelations', tableA, tableB),
-  getObjectDefinition: (objectName: string) =>
-    ipcRenderer.invoke('sql:getObjectDefinition', objectName),
-  runDbaPlugin: (plugin: 'salud' | 'indices' | 'jobs' | 'backups' | 'espacio') =>
-    ipcRenderer.invoke('sql:dbaPlugin', plugin),
+  disconnect: (connectionId?: string) => ipcRenderer.invoke('sql:disconnect', connectionId),
+  reloadSchema: (connectionId: string) => ipcRenderer.invoke('sql:reloadSchema', connectionId),
+  getSchema: (connectionId: string) => ipcRenderer.invoke('sql:getSchema', connectionId),
+  pickSqliteFile: () => ipcRenderer.invoke('sqlite:pickFile'),
+  pickSqliteFolder: () => ipcRenderer.invoke('sqlite:pickFolder'),
+
+  // Query & plugins per connectionId
+  executeQuery: (connectionId: string, sqlText: string) =>
+    ipcRenderer.invoke('sql:execute', connectionId, sqlText),
+  findRelations: (connectionId: string, tableA: string, tableB: string) =>
+    ipcRenderer.invoke('sql:findRelations', connectionId, tableA, tableB),
+  getObjectDefinition: (connectionId: string, objectName: string) =>
+    ipcRenderer.invoke('sql:getObjectDefinition', connectionId, objectName),
+  runDbaPlugin: (
+    connectionId: string,
+    plugin: 'salud' | 'indices' | 'jobs' | 'backups' | 'espacio'
+  ) => ipcRenderer.invoke('sql:dbaPlugin', connectionId, plugin),
 
   // Cloud AI
   testAi: (ai: AiConfig) => ipcRenderer.invoke('ai:test', ai),
-  askAi: (history: ChatTurn[], userMessage: string, skillLevel: SkillLevel) =>
-    ipcRenderer.invoke('ai:ask', history, userMessage, skillLevel),
+  askAi: (
+    connectionId: string,
+    history: ChatTurn[],
+    userMessage: string,
+    skillLevel: SkillLevel,
+    schemaFilter?: string
+  ) => ipcRenderer.invoke('ai:ask', connectionId, history, userMessage, skillLevel, schemaFilter),
   explainSql: (sqlText: string, skillLevel: SkillLevel, objectName?: string) =>
     ipcRenderer.invoke('ai:explain', sqlText, skillLevel, objectName),
-  fixSqlError: (failedSql: string, sqlError: string) =>
-    ipcRenderer.invoke('ai:fixError', failedSql, sqlError),
+  fixSqlError: (
+    connectionId: string,
+    failedSql: string,
+    sqlError: string,
+    schemaFilter?: string
+  ) => ipcRenderer.invoke('ai:fixError', connectionId, failedSql, sqlError, schemaFilter),
+
+  // In-app updates from GitHub Releases
+  getAppVersion: () => ipcRenderer.invoke('app:version'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  downloadAndInstallUpdate: (downloadUrl: string, assetName: string, isPortable: boolean) =>
+    ipcRenderer.invoke('update:download', downloadUrl, assetName, isPortable),
+  onUpdateProgress: (cb: (pct: number) => void) => {
+    const listener = (_ev: unknown, pct: number) => cb(pct);
+    ipcRenderer.on('update:progress', listener);
+    return () => {
+      ipcRenderer.removeListener('update:progress', listener);
+    };
+  },
 
   // File export & window controls
   saveFile: (defaultName: string, content: string, filterName: string, ext: string) =>
@@ -46,7 +75,8 @@ const api = {
   windowToggleMaximize: () => ipcRenderer.invoke('win:toggleMaximize'),
   windowSetAlwaysOnTop: (flag: boolean) => ipcRenderer.invoke('win:setAlwaysOnTop', flag),
   windowSetOpacity: (opacity: number) => ipcRenderer.invoke('win:setOpacity', opacity),
-  windowCenter: () => ipcRenderer.invoke('win:center')
+  windowSnap: (preset: 'bottom-right' | 'top-right' | 'dock-right' | 'center') =>
+    ipcRenderer.invoke('win:snap', preset)
 };
 
 contextBridge.exposeInMainWorld('helperSql', api);

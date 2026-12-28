@@ -25,6 +25,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Compute release version from package.json + run_number
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json | ConvertFrom-Json
+          $parts = $pkg.version.Split('.')
+          $ver = "$($parts[0]).$($parts[1]).${{ github.run_number }}"
+          npm version $ver --no-git-tag-version --allow-same-version
+          echo "RELEASE_VERSION=$ver" >> $env:GITHUB_ENV
+          echo "RELEASE_TAG=v$ver" >> $env:GITHUB_ENV
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -41,26 +51,27 @@ jobs:
       - name: Upload Windows .exe installers as Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HelperSQL-Windows-Installers
+          name: HelperSQL-Windows-${{ env.RELEASE_VERSION }}
           path: |
             release/*.exe
             !release/*blockmap
           if-no-files-found: error
 
-      - name: Publish GitHub Release with .exe installers
+      - name: Publish Latest GitHub Release (auto-detected by HelperSQL app)
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v1.0.0"
-          $title = "HelperSQL v1.0.0 (Windows .exe)"
-          $notes = "Instalador nativo de Windows (.exe NSIS) y versión portable de HelperSQL para SQL Server (solo lectura estricta)."
+          $tag = $env:RELEASE_TAG
+          $ver = $env:RELEASE_VERSION
+          $title = "HelperSQL v$ver (Windows .exe)"
+          $notes = "Instalador nativo de Windows (.exe NSIS) y versión portable de HelperSQL para SQL Server y SQLite (solo lectura estricta). Detectable automáticamente desde Ajustes -> Ventana y Actualización."
           $files = Get-ChildItem -Path release -Filter *.exe | ForEach-Object { $_.FullName }
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release edit $tag --title $title --notes $notes
+            gh release edit $tag --title $title --notes $notes --latest
             gh release upload $tag $files --clobber
           } else {
-            gh release create $tag $files --title $title --notes $notes
+            gh release create $tag $files --title $title --notes $notes --latest
           }
