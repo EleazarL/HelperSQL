@@ -4,6 +4,15 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
+## v1.2.7 — Conexión emergente por sesión y pestaña de Actualizaciones + Notas de Release
+
+### Novedades
+- **Conexión a BD emergente por sesión (fuera de Configuración):** ahora al pulsar **Conectar SQL Server** o **+ Nueva**, se abre una ventana emergente limpia con pestañas de **SQL Server**, **SQLite** y **Guardadas** para configurar tu base de datos una sola vez, probarla, guardarla y abrir la sesión al instante.
+- **Configuración 100% global y más limpia:** quedó organizada en **IA en la nube**, **General** y la nueva pestaña dedicada de **Actualizaciones y Notas Release**.
+- **Apartado de Notas de Release integrado:** consulta directamente desde la app el historial de novedades de cada versión publicada en GitHub junto al botón **Verificar actualizaciones** y **Actualizar y reiniciar**.
+
+---
+
 ## v1.2.6 — Actualizaciones silenciosas con reinicio automático
 
 ### Novedades

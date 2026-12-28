@@ -12,7 +12,7 @@ import { DbaView } from './components/DbaView';
 import { ErDiagramView } from './components/ErDiagramView';
 import { KeywordModal } from './components/KeywordModal';
 import { LearnView } from './components/LearnView';
-import { NewChatModal } from './components/NewChatModal';
+import { NewChatModal, NewSessionModalTab } from './components/NewChatModal';
 import { SchemaView } from './components/SchemaView';
 import { SessionBar } from './components/SessionBar';
 import { SettingsTab, SettingsView } from './components/SettingsView';
@@ -32,12 +32,18 @@ export const App: React.FC = () => {
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<AppView>('chat');
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('sql');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('ai');
   const [newSessionOpen, setNewSessionOpen] = useState(false);
+  const [newSessionTab, setNewSessionTab] = useState<NewSessionModalTab | undefined>(undefined);
   const [activeKeyword, setActiveKeyword] = useState<string | null>(null);
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
   const [appVersion, setAppVersion] = useState('1.2.0');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+
+  const openNewSessionModal = (tab?: NewSessionModalTab) => {
+    setNewSessionTab(tab);
+    setNewSessionOpen(true);
+  };
 
   const persistSettings = async (next: AppSettings) => {
     setSettings(next);
@@ -123,6 +129,63 @@ export const App: React.FC = () => {
     settings.chats.find((c) => c.isOpen !== false) ||
     null;
   const activeSchema = activeSession ? schemasByConn[activeSession.connectionId] || null : null;
+
+  const handleSaveConnectionAndOpenSession = async (
+    conn: SqlConnectionConfig,
+    schemaFilter?: string,
+    customTitle?: string
+  ) => {
+    const exists = settings.connections.some((c) => c.id === conn.id);
+    const nextConns = exists
+      ? settings.connections.map((c) => (c.id === conn.id ? conn : c))
+      : [...settings.connections, conn];
+
+    // Save connection first so main process can find it by ID when connecting
+    const savedConnSettings: AppSettings = {
+      ...settings,
+      connections: nextConns,
+      activeConnectionId: conn.id
+    };
+    await window.helperSql.saveSettings(savedConnSettings);
+
+    const schema = await window.helperSql.connect(conn.id);
+    setSchemasByConn((prev) => ({ ...prev, [conn.id]: schema }));
+    setConnectError(null);
+
+    const title =
+      customTitle ||
+      (schemaFilter ? `${conn.name || conn.database} (${schemaFilter})` : conn.name || conn.database);
+
+    const newSession: ChatSession = {
+      id: `sess-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      title,
+      connectionId: conn.id,
+      ...(schemaFilter ? { schemaFilter } : {}),
+      isOpen: true,
+      messages: [],
+      aiHistory: [],
+      createdAt: new Date().toISOString()
+    };
+
+    await persistSettings({
+      ...savedConnSettings,
+      chats: [...settings.chats, newSession],
+      activeChatId: newSession.id
+    });
+    if (activeView === 'settings' || activeView === 'learn' || activeView === 'dba') {
+      setActiveView('chat');
+    }
+  };
+
+  const handleDeleteConnection = async (connectionId: string) => {
+    const nextConns = settings.connections.filter((c) => c.id !== connectionId);
+    await persistSettings({
+      ...settings,
+      connections: nextConns,
+      activeConnectionId:
+        settings.activeConnectionId === connectionId ? null : settings.activeConnectionId
+    });
+  };
 
   const handleCreateSessionFromConnection = async (
     connectionId: string,
@@ -338,7 +401,7 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleOpenSettings = (tab: SettingsTab = 'sql') => {
+  const handleOpenSettings = (tab: SettingsTab = 'ai') => {
     setSettingsTab(tab);
     setActiveView('settings');
   };
@@ -394,7 +457,7 @@ export const App: React.FC = () => {
         connecting={connecting}
         updateInfo={updateInfo}
         onOpenUpdates={() => handleOpenSettings('updates')}
-        onOpenNewSession={() => setNewSessionOpen(true)}
+        onOpenNewSession={() => openNewSessionModal()}
         onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
         onOpacityChange={(val) => window.helperSql.windowSetOpacity(val)}
         onResetAction={handleResetAction}
@@ -404,10 +467,10 @@ export const App: React.FC = () => {
         <div className="px-2.5 py-1 bg-rose-950/70 border-b border-rose-500/40 text-rose-200 text-[11px] flex items-center justify-between gap-2 shrink-0">
           <span className="truncate">{connectError}</span>
           <button
-            onClick={() => handleOpenSettings('sql')}
+            onClick={() => openNewSessionModal('saved')}
             className="underline font-medium shrink-0 cursor-pointer"
           >
-            Configuración
+            Revisar conexión
           </button>
         </div>
       )}
@@ -449,7 +512,7 @@ export const App: React.FC = () => {
             title={
               updateInfo?.hasUpdate
                 ? `Configuración · Actualización v${updateInfo.latestVersion} disponible`
-                : 'Configuración y Actualizaciones'
+                : 'Configuración, IA y Actualizaciones'
             }
             className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
               activeView === 'settings'
@@ -474,7 +537,7 @@ export const App: React.FC = () => {
               onSelectSession={handleSelectSession}
               onHideSessionTab={handleHideSessionTab}
               onDeleteSession={handleDeleteSession}
-              onOpenNewSession={() => setNewSessionOpen(true)}
+              onOpenNewSession={() => openNewSessionModal()}
             />
           )}
 
@@ -483,12 +546,11 @@ export const App: React.FC = () => {
               settings={settings}
               activeSession={activeSession}
               schema={activeSchema}
-              onOpenNewSession={() => setNewSessionOpen(true)}
+              onOpenNewSession={openNewSessionModal}
               onQuickSqliteFile={handleQuickSqliteFile}
               onUpdateActiveSession={handleUpdateActiveSession}
               onOpenKeyword={handleOpenKeyword}
               onToggleFavorite={handleToggleFavorite}
-              onOpenSettings={handleOpenSettings}
               pendingPrompt={pendingPrompt}
               onConsumePendingPrompt={() => setPendingPrompt(null)}
             />
@@ -534,11 +596,6 @@ export const App: React.FC = () => {
               appVersion={appVersion}
               updateInfo={updateInfo}
               onSaveSettings={persistSettings}
-              onConnectAndOpenSession={async (connId) => {
-                await handleCreateSessionFromConnection(connId);
-                setActiveView('chat');
-              }}
-              onAddSqliteFiles={handleAddSqliteFiles}
               onCheckForUpdates={checkForUpdates}
             />
           )}
@@ -557,12 +614,14 @@ export const App: React.FC = () => {
 
       <NewChatModal
         open={newSessionOpen}
+        initialTab={newSessionTab}
         connections={settings.connections}
         schemasByConn={schemasByConn}
         onClose={() => setNewSessionOpen(false)}
+        onSaveConnectionAndOpenSession={handleSaveConnectionAndOpenSession}
         onCreateChatFromConnection={handleCreateSessionFromConnection}
+        onDeleteConnection={handleDeleteConnection}
         onAddSqliteFiles={handleAddSqliteFiles}
-        onOpenSqlSettings={() => handleOpenSettings('sql')}
       />
     </div>
   );

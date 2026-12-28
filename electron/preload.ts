@@ -59,6 +59,7 @@ const api = {
   // In-app updates from GitHub Releases
   getAppVersion: () => ipcRenderer.invoke('app:version'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  getReleaseNotes: () => ipcRenderer.invoke('update:releases'),
   downloadAndInstallUpdate: (downloadUrl: string, assetName: string, isPortable: boolean) =>
     ipcRenderer.invoke('update:download', downloadUrl, assetName, isPortable),
   onUpdateProgress: (cb: (pct: number) => void) => {

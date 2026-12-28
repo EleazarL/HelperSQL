@@ -177,6 +177,16 @@ export interface UpdateCheckResult {
   error?: string;
 }
 
+export interface ReleaseNoteEntry {
+  tagName: string;
+  version: string;
+  title: string;
+  body: string;
+  publishedAt: string;
+  url: string;
+  isLatest: boolean;
+}
+
 export interface AppSettings {
   connections: SqlConnectionConfig[];
   activeConnectionId: string | null;

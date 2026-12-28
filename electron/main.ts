@@ -28,7 +28,11 @@ import {
   SkillLevel,
   SqlConnectionConfig
 } from './services/types';
-import { checkForGithubUpdate, downloadAndInstallUpdate } from './services/updateService';
+import {
+  checkForGithubUpdate,
+  downloadAndInstallUpdate,
+  fetchGithubReleaseNotes
+} from './services/updateService';
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -323,6 +327,7 @@ function registerIpcHandlers(): void {
   // In-app updates from GitHub Releases
   ipcMain.handle('app:version', () => app.getVersion());
   ipcMain.handle('update:check', () => checkForGithubUpdate());
+  ipcMain.handle('update:releases', () => fetchGithubReleaseNotes());
   ipcMain.handle(
     'update:download',
     (_ev, downloadUrl: string, assetName: string, isPortable: boolean) =>

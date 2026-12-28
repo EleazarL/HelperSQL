@@ -7,7 +7,7 @@ import {
   Mic,
   MicOff,
   Send,
-  Settings,
+  Server,
   Sparkles
 } from 'lucide-react';
 import {
@@ -17,18 +17,18 @@ import {
   ChatTurn,
   DatabaseSchema
 } from '../types';
+import { NewSessionModalTab } from './NewChatModal';
 import { SqlCodeCard } from './SqlCodeCard';
 
 interface ChatViewProps {
   settings: AppSettings;
   activeSession: ChatSession | null;
   schema: DatabaseSchema | null;
-  onOpenNewSession: () => void;
+  onOpenNewSession: (tab?: NewSessionModalTab) => void;
   onQuickSqliteFile: () => void;
   onUpdateActiveSession: (updater: (session: ChatSession) => ChatSession) => void;
   onOpenKeyword: (kw: string) => void;
   onToggleFavorite: (title: string, sql: string) => void;
-  onOpenSettings: (tab?: 'sql' | 'ai' | 'updates') => void;
   pendingPrompt?: string | null;
   onConsumePendingPrompt?: () => void;
 }
@@ -42,7 +42,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onUpdateActiveSession,
   onOpenKeyword,
   onToggleFavorite,
-  onOpenSettings,
   pendingPrompt,
   onConsumePendingPrompt
 }) => {
@@ -276,10 +275,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
-                onClick={() => onOpenSettings('sql')}
+                onClick={() => onOpenNewSession('sqlserver')}
                 className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Settings className="w-3.5 h-3.5" />
+                <Server className="w-3.5 h-3.5" />
                 Conectar SQL Server
               </button>
               <button
@@ -290,11 +289,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 Abrir archivo SQLite
               </button>
               <button
-                onClick={onOpenNewSession}
+                onClick={() => onOpenNewSession('sqlite')}
                 className="sm:col-span-2 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 hover:border-emerald-500 text-slate-200 font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <FolderOpen className="w-3.5 h-3.5 text-emerald-400" />
-                Abrir carpeta SQLite o elegir esquema
+                Abrir carpeta SQLite o elegir conexión guardada
               </button>
             </div>
           </div>

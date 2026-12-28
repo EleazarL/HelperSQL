@@ -178,6 +178,16 @@ export interface UpdateCheckResult {
   error?: string;
 }
 
+export interface ReleaseNoteEntry {
+  tagName: string;
+  version: string;
+  title: string;
+  body: string;
+  publishedAt: string;
+  url: string;
+  isLatest: boolean;
+}
+
 export interface AppSettings {
   connections: SqlConnectionConfig[];
   activeConnectionId: string | null;
@@ -237,6 +247,7 @@ export interface HelperSqlBridge {
   // Updates (GitHub Releases)
   getAppVersion: () => Promise<string>;
   checkForUpdates: () => Promise<UpdateCheckResult>;
+  getReleaseNotes: () => Promise<{ releases: ReleaseNoteEntry[]; error?: string }>;
   downloadAndInstallUpdate: (downloadUrl: string, assetName: string, isPortable: boolean) => Promise<{ ok: boolean; message?: string; error?: string }>;
   onUpdateProgress: (cb: (pct: number) => void) => () => void;
 

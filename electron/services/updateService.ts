@@ -2,7 +2,7 @@ import { app, shell } from 'electron';
 import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { UpdateCheckResult } from './types';
+import { ReleaseNoteEntry, UpdateCheckResult } from './types';
 
 const REPO_OWNER = 'EleazarL';
 const REPO_NAME = 'HelperSQL';
@@ -17,6 +17,9 @@ interface GithubReleaseResponse {
   tag_name: string;
   name: string;
   html_url: string;
+  published_at?: string;
+  draft?: boolean;
+  prerelease?: boolean;
   body?: string;
   assets?: GithubReleaseAsset[];
 }
@@ -94,6 +97,45 @@ export async function checkForGithubUpdate(): Promise<UpdateCheckResult> {
       releaseUrl: fallbackUrl,
       releaseNotes: '',
       isPortable,
+      error: err instanceof Error ? err.message : String(err)
+    };
+  }
+}
+
+export async function fetchGithubReleaseNotes(): Promise<{
+  releases: ReleaseNoteEntry[];
+  error?: string;
+}> {
+  const currentVersion = app.getVersion();
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=10`,
+      {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': `HelperSQL/${currentVersion}`
+        }
+      }
+    );
+    if (!res.ok) {
+      return { releases: [], error: `GitHub respondió HTTP ${res.status}` };
+    }
+    const list = (await res.json()) as GithubReleaseResponse[];
+    const published = list.filter((r) => !r.draft);
+    return {
+      releases: published.map((r, idx) => ({
+        tagName: r.tag_name || '',
+        version: (r.tag_name || '').replace(/^v/i, ''),
+        title: r.name || r.tag_name || 'Release',
+        body: (r.body || '').trim(),
+        publishedAt: r.published_at || '',
+        url: r.html_url || `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`,
+        isLatest: idx === 0
+      }))
+    };
+  } catch (err) {
+    return {
+      releases: [],
       error: err instanceof Error ? err.message : String(err)
     };
   }
