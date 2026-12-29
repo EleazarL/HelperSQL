@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   includeBetaUpdates: false,
   lastSeenReleaseVersion: '',
   chatFontSize: 13,
+  chatAiEnabled: true,
   maxRows: 300,
   queryTimeoutSec: 30,
   learnedKeywords: [],

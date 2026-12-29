@@ -117,11 +117,14 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  mode?: 'local' | 'ai' | 'command';
   sql?: string;
   sqlTitle?: string;
+  autoExecute?: boolean;
   explanation?: string[];
   candidateTables?: string[];
   schemaTable?: TableMeta;
+  tableList?: Array<{ fullName: string; label: string; columns: number; rowCount: number; fks: number }>;
   relationChain?: string[];
   searchHits?: Array<{ kind: string; location: string; info: string }>;
   openViewAction?: { label: string; view: AppView; dbaTab?: DbaPlugin };
@@ -228,6 +231,7 @@ export interface AppSettings {
   includeBetaUpdates: boolean;
   lastSeenReleaseVersion: string;
   chatFontSize: number;
+  chatAiEnabled: boolean;
   maxRows: number;
   queryTimeoutSec: number;
   learnedKeywords: string[];

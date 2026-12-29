@@ -9,6 +9,7 @@ import {
   TerminalSquare
 } from 'lucide-react';
 import { DatabaseSchema, RelationPathResult } from '../types';
+import { buildSelectPreviewSql } from '../utils/sqlIntelliSense';
 
 interface SchemaViewProps {
   sessionId: string | null;
@@ -17,7 +18,7 @@ interface SchemaViewProps {
   schema: DatabaseSchema | null;
   schemaFilter?: string;
   onReloadSchema: () => void;
-  onAskInChat: (prompt: string) => void;
+  onAskInChat: (prompt: string, directSql?: string) => void;
 }
 
 interface SessionSchemaUiState {
@@ -225,7 +226,8 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
                   <button
                     onClick={() =>
                       onAskInChat(
-                        `Crea una consulta uniendo ${relResult.path[0]} con ${relResult.path[relResult.path.length - 1]}`
+                        `Crea una consulta uniendo ${relResult.path[0]} con ${relResult.path[relResult.path.length - 1]}`,
+                        relResult.joinSql
                       )
                     }
                     className="px-2.5 py-1 rounded-md bg-copper-500 hover:bg-copper-400 text-canvas font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
@@ -281,7 +283,12 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
                   </div>
                 </div>
                 <button
-                  onClick={() => onAskInChat(`Muéstrame los primeros 20 registros de ${label}`)}
+                  onClick={() =>
+                    onAskInChat(
+                      `Muéstrame los primeros 20 registros de ${label}`,
+                      buildSelectPreviewSql(t, schema.engine, 50)
+                    )
+                  }
                   title={`Consultar ${label} en consola`}
                   className="px-2 py-1 rounded bg-elevated hover:bg-copper-500 border border-line-subtle hover:border-copper-500 text-ink-primary hover:text-canvas font-medium inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors text-[11px]"
                 >

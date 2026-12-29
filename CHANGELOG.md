@@ -16,6 +16,11 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
   - Solo **4 campos esenciales** a la vista (*Servidor, Base de datos, Usuario, Contraseña*); Puerto, Esquema, Autenticación NTLM y SSL agrupados en **`▸ Opciones avanzadas`**.
 - **Enfoque 100% bases de datos remotas:** se retiró **SQLite** (y `sql.js`) con migración automática limpia de configuraciones previas.
 - **Validador Solo Lectura, Generador JOIN e IA multi-dialecto:** protección léxica + AST para `TransactSQL`, `PostgreSQL` y `MySQL`, manteniendo activo el **Modo Solo Copiar** para scripts de referencia `INSERT`/`UPDATE`/`DELETE`.
+- **Consola SQL Local sin IA (estilo VS Code) + Switch `SQL Local` ↔ `IA`:**
+  - Funciona al 100% sin API Key: ejecuta consultas `SELECT` / `WITH` de solo lectura directamente con autocompletado predictivo sobre tu esquema real (tablas, columnas tras `tabla.`, auto-`JOIN` por llaves foráneas, funciones SQL por motor y corrección rápida de typos como `SELECT * FROMT`), ghost-text con `Tab`, salto de línea con `Enter` y ejecución con `Ctrl+Enter`.
+  - **Sistema local de comandos rápidos (`/`):** `/tablas`, `/buscar`, `/ver`, `/top`, `/contar`, `/join`, `/funciones`, `/limpiar` y `/ayuda` con respuesta inmediata y `0` tokens.
+  - **Botón Switch `SQL Local` ↔ `IA`** directo en la barra de la consola para encender o apagar la IA en cualquier momento.
+- **Diagrama ER con iconografía vectorial profesional (0 emojis):** iconos SVG nativos de tabla, llave primaria (`PK`), llave foránea (`FK`) y tipo de dato (`Num`, `Texto`, `Fecha`, `Bool`, `Otros`) preservados al exportar `.svg`, más leyenda integrada.
 - **Actualizador e instalador blindados contra corrupción:**
   - Pantalla de bloqueo completa (`UpdateLockOverlay`) durante descarga, verificación e instalación: impide cambiar de pestaña, abrir modales, cerrar (`[X]`, `Alt+F4`, bandeja del sistema) o lanzar descargas simultáneas.
   - Descarga atómica en archivo temporal `.part`, verificación de tamaño exacto, encabezado ejecutable Windows (`PE/MZ`) y hash criptográfico **SHA-256** contra `SHA256SUMS.txt` oficial de cada Release (borrado automático si algo falla).

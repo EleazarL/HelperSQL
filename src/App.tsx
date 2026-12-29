@@ -416,9 +416,15 @@ export const App: React.FC = () => {
     setSettings(updated);
   };
 
-  const handleAskInChat = (prompt: string) => {
+  const handleToggleChatAi = async (enabled: boolean) => {
+    if (!settings) return;
+    await persistSettings({ ...settings, chatAiEnabled: enabled });
+  };
+
+  const handleAskInChat = (prompt: string, directSql?: string) => {
     setActiveView('chat');
-    setPendingPrompt(prompt);
+    const useAi = Boolean(settings.ai.apiKey?.trim() && settings.chatAiEnabled !== false);
+    setPendingPrompt(!useAi && directSql ? directSql : prompt);
   };
 
   const mainNavItems: Array<{ id: AppView; label: string; icon: React.ReactNode; soon?: boolean }> = [
@@ -610,6 +616,7 @@ export const App: React.FC = () => {
               schema={activeSchema}
               onOpenNewSession={openNewSessionModal}
               onOpenAiSettings={() => handleOpenSettings('ai')}
+              onToggleChatAi={handleToggleChatAi}
               onUpdateActiveSession={handleUpdateActiveSession}
               onOpenKeyword={handleOpenKeyword}
               onToggleFavorite={handleToggleFavorite}
