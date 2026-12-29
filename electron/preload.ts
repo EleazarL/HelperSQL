@@ -58,13 +58,25 @@ const api = {
   getAppVersion: () => ipcRenderer.invoke('app:version'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
   getReleaseNotes: () => ipcRenderer.invoke('update:releases'),
-  downloadAndInstallUpdate: (downloadUrl: string, assetName: string, isPortable: boolean) =>
-    ipcRenderer.invoke('update:download', downloadUrl, assetName, isPortable),
+  getUpdateState: () => ipcRenderer.invoke('update:getState'),
+  downloadAndInstallUpdate: (
+    downloadUrl: string,
+    assetName: string,
+    isPortable: boolean,
+    options?: { checksumUrl?: string; expectedSize?: number; targetVersion?: string }
+  ) => ipcRenderer.invoke('update:download', downloadUrl, assetName, isPortable, options),
   onUpdateProgress: (cb: (pct: number) => void) => {
     const listener = (_ev: unknown, pct: number) => cb(pct);
     ipcRenderer.on('update:progress', listener);
     return () => {
       ipcRenderer.removeListener('update:progress', listener);
+    };
+  },
+  onUpdateState: (cb: (state: unknown) => void) => {
+    const listener = (_ev: unknown, state: unknown) => cb(state);
+    ipcRenderer.on('update:state', listener);
+    return () => {
+      ipcRenderer.removeListener('update:state', listener);
     };
   },
   onUpdateAvailable: (cb: (info: unknown) => void) => {

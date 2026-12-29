@@ -16,6 +16,10 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
   - Solo **4 campos esenciales** a la vista (*Servidor, Base de datos, Usuario, Contraseña*); Puerto, Esquema, Autenticación NTLM y SSL agrupados en **`▸ Opciones avanzadas`**.
 - **Enfoque 100% bases de datos remotas:** se retiró **SQLite** (y `sql.js`) con migración automática limpia de configuraciones previas.
 - **Validador Solo Lectura, Generador JOIN e IA multi-dialecto:** protección léxica + AST para `TransactSQL`, `PostgreSQL` y `MySQL`, manteniendo activo el **Modo Solo Copiar** para scripts de referencia `INSERT`/`UPDATE`/`DELETE`.
+- **Actualizador e instalador blindados contra corrupción:**
+  - Pantalla de bloqueo completa (`UpdateLockOverlay`) durante descarga, verificación e instalación: impide cambiar de pestaña, abrir modales, cerrar (`[X]`, `Alt+F4`, bandeja del sistema) o lanzar descargas simultáneas.
+  - Descarga atómica en archivo temporal `.part`, verificación de tamaño exacto, encabezado ejecutable Windows (`PE/MZ`) y hash criptográfico **SHA-256** contra `SHA256SUMS.txt` oficial de cada Release (borrado automático si algo falla).
+  - Cierre ordenado de pools de base de datos antes del reinicio, progreso nativo en la barra de tareas de Windows y bloqueo de **Cancelar**, **`[X]`** y apagado de Windows en el instalador NSIS (`build/installer.nsh`) mientras se escriben los archivos.
 
 ---
 

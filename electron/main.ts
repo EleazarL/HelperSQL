@@ -27,7 +27,8 @@ import {
   ChatTurn,
   SkillLevel,
   SqlConnectionConfig,
-  UpdateCheckResult
+  UpdateCheckResult,
+  UpdateProgressState
 } from './services/types';
 import {
   checkForGithubUpdate,
@@ -37,7 +38,9 @@ import {
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let rebuildTrayMenu: (() => void) | null = null;
 let isQuitting = false;
+let allowUpdaterQuit = false;
 let store: StoreService;
 const dbManager = new DatabaseManager();
 let updatePollTimer: NodeJS.Timeout | null = null;
@@ -45,6 +48,20 @@ let lastNotifiedVersion: string | null = null;
 let lastUpdateCheckAt = 0;
 let autoUpdatingNow = false;
 let latestDetectedUpdate: UpdateCheckResult | null = null;
+let currentUpdateState: UpdateProgressState = {
+  active: false,
+  phase: 'idle',
+  percent: 0
+};
+
+function isUpdateLocked(): boolean {
+  return (
+    currentUpdateState.active &&
+    (currentUpdateState.phase === 'downloading' ||
+      currentUpdateState.phase === 'verifying' ||
+      currentUpdateState.phase === 'installing')
+  );
+}
 
 const IS_BETA_BUILD = /beta|preview/i.test(app.getVersion());
 const APP_DISPLAY_NAME = IS_BETA_BUILD ? 'HelperSQL Beta' : 'HelperSQL';
@@ -112,6 +129,12 @@ function createWindow(): void {
   mainWindow.on('resized', saveBounds);
 
   mainWindow.on('close', (e) => {
+    if (isUpdateLocked() && !allowUpdaterQuit) {
+      e.preventDefault();
+      if (mainWindow && !mainWindow.isVisible()) mainWindow.show();
+      mainWindow?.focus();
+      return;
+    }
     if (!isQuitting) {
       e.preventDefault();
       mainWindow?.hide();
@@ -128,6 +151,12 @@ function createWindow(): void {
 
 function toggleWindowVisibility(): void {
   if (!mainWindow) return;
+  if (isUpdateLocked()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
   if (mainWindow.isVisible() && mainWindow.isFocused()) {
     mainWindow.hide();
   } else {
@@ -135,6 +164,62 @@ function toggleWindowVisibility(): void {
     mainWindow.show();
     mainWindow.focus();
   }
+}
+
+function applyUpdateStateToWindow(next: UpdateProgressState): void {
+  const wasLocked = isUpdateLocked();
+  currentUpdateState = next;
+  const nowLocked = isUpdateLocked();
+
+  mainWindow?.webContents.send('update:state', next);
+  mainWindow?.webContents.send('update:progress', next.percent);
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (nowLocked) {
+      mainWindow.setClosable(false);
+      if (next.phase === 'downloading') {
+        mainWindow.setProgressBar(Math.max(0.02, Math.min(0.99, next.percent / 100)));
+      } else {
+        // Indeterminate taskbar progress while verifying SHA-256 or handing off to NSIS
+        mainWindow.setProgressBar(2);
+      }
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
+    } else {
+      mainWindow.setClosable(true);
+      mainWindow.setProgressBar(-1);
+    }
+  }
+
+  if (wasLocked !== nowLocked) {
+    rebuildTrayMenu?.();
+  }
+}
+
+async function runProtectedUpdateInstall(
+  downloadUrl: string,
+  assetName: string,
+  isPortable: boolean,
+  meta?: { checksumUrl?: string; expectedSize?: number; targetVersion?: string }
+): Promise<{ ok: boolean; message?: string; error?: string }> {
+  return downloadAndInstallUpdate(downloadUrl, assetName, isPortable, {
+    checksumUrl: meta?.checksumUrl,
+    expectedSize: meta?.expectedSize,
+    targetVersion: meta?.targetVersion,
+    onStateChange: (state) => applyUpdateStateToWindow(state),
+    onBeforeInstall: async () => {
+      await dbManager.disconnect();
+    },
+    onReadyToQuit: () => {
+      allowUpdaterQuit = true;
+      isQuitting = true;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setClosable(true);
+        mainWindow.setProgressBar(-1);
+      }
+      app.quit();
+    }
+  });
 }
 
 function createTray(): void {
@@ -146,14 +231,21 @@ function createTray(): void {
       : 'HelperSQL — Workbench SQL Server, PostgreSQL & MySQL (Solo Lectura)'
   );
 
-  const rebuildMenu = () => {
+  rebuildTrayMenu = () => {
     const settings = store.loadSettings();
+    const locked = isUpdateLocked();
     const menu = Menu.buildFromTemplate([
-      { label: `Mostrar / Ocultar ${APP_DISPLAY_NAME}`, click: () => toggleWindowVisibility() },
+      {
+        label: locked
+          ? `Mostrar progreso de actualización (${APP_DISPLAY_NAME})`
+          : `Mostrar / Ocultar ${APP_DISPLAY_NAME}`,
+        click: () => toggleWindowVisibility()
+      },
       {
         label: 'Siempre encima (sobre SSMS)',
         type: 'checkbox',
         checked: settings.alwaysOnTop,
+        enabled: !locked,
         click: (item) => {
           const s = store.loadSettings();
           s.alwaysOnTop = item.checked;
@@ -163,8 +255,12 @@ function createTray(): void {
       },
       { type: 'separator' },
       {
-        label: `Salir de ${APP_DISPLAY_NAME}`,
+        label: locked
+          ? `Actualizando ${APP_DISPLAY_NAME}... (no cerrar)`
+          : `Salir de ${APP_DISPLAY_NAME}`,
+        enabled: !locked,
         click: () => {
+          if (isUpdateLocked()) return;
           isQuitting = true;
           app.quit();
         }
@@ -173,7 +269,7 @@ function createTray(): void {
     tray?.setContextMenu(menu);
   };
 
-  rebuildMenu();
+  rebuildTrayMenu();
   tray.on('click', () => toggleWindowVisibility());
 }
 
@@ -208,6 +304,7 @@ function showWindowAndOpenUpdates(): void {
 }
 
 async function runBackgroundUpdateCheck(force = false): Promise<void> {
+  if (isUpdateLocked()) return;
   const now = Date.now();
   if (!force && now - lastUpdateCheckAt < 3 * 60 * 1000) return;
   lastUpdateCheckAt = now;
@@ -224,7 +321,8 @@ async function runBackgroundUpdateCheck(force = false): Promise<void> {
       Boolean(settings.autoUpdate) &&
       !res.isPortable &&
       Boolean(res.downloadUrl && res.assetName) &&
-      !autoUpdatingNow;
+      !autoUpdatingNow &&
+      !isUpdateLocked();
 
     if (shouldAutoInstall && res.downloadUrl && res.assetName) {
       autoUpdatingNow = true;
@@ -232,17 +330,21 @@ async function runBackgroundUpdateCheck(force = false): Promise<void> {
       if (Notification.isSupported()) {
         const n = new Notification({
           title: `HelperSQL v${res.latestVersion} — Actualizando automáticamente`,
-          body: 'Descargando en segundo plano. HelperSQL se reiniciará solo al terminar.',
+          body: 'Descargando y verificando integridad. No cierres HelperSQL; se reiniciará solo.',
           icon: getIconPath()
         });
         n.on('click', () => showWindowAndOpenUpdates());
         n.show();
       }
-      const installRes = await downloadAndInstallUpdate(
+      const installRes = await runProtectedUpdateInstall(
         res.downloadUrl,
         res.assetName,
         res.isPortable,
-        (pct) => mainWindow?.webContents.send('update:progress', pct)
+        {
+          checksumUrl: res.checksumUrl,
+          expectedSize: res.expectedSize,
+          targetVersion: res.latestVersion
+        }
       );
       if (!installRes.ok) {
         autoUpdatingNow = false;
@@ -421,12 +523,16 @@ function registerIpcHandlers(): void {
     const settings = store.loadSettings();
     return fetchGithubReleaseNotes(Boolean(settings.includeBetaUpdates));
   });
+  ipcMain.handle('update:getState', () => currentUpdateState);
   ipcMain.handle(
     'update:download',
-    (_ev, downloadUrl: string, assetName: string, isPortable: boolean) =>
-      downloadAndInstallUpdate(downloadUrl, assetName, isPortable, (pct) => {
-        mainWindow?.webContents.send('update:progress', pct);
-      })
+    (
+      _ev,
+      downloadUrl: string,
+      assetName: string,
+      isPortable: boolean,
+      options?: { checksumUrl?: string; expectedSize?: number; targetVersion?: string }
+    ) => runProtectedUpdateInstall(downloadUrl, assetName, isPortable, options)
   );
 
   // File export
@@ -445,20 +551,28 @@ function registerIpcHandlers(): void {
   );
 
   // Window controls
-  ipcMain.handle('win:minimize', () => mainWindow?.minimize());
-  ipcMain.handle('win:hideToTray', () => mainWindow?.hide());
+  ipcMain.handle('win:minimize', () => {
+    if (isUpdateLocked()) return;
+    mainWindow?.minimize();
+  });
+  ipcMain.handle('win:hideToTray', () => {
+    if (isUpdateLocked()) return;
+    mainWindow?.hide();
+  });
   ipcMain.handle('win:toggleMaximize', () => {
     if (!mainWindow) return;
     if (mainWindow.isMaximized()) mainWindow.unmaximize();
     else mainWindow.maximize();
   });
   ipcMain.handle('win:setAlwaysOnTop', (_ev, flag: boolean) => {
+    if (isUpdateLocked()) return;
     const s = store.loadSettings();
     s.alwaysOnTop = flag;
     store.saveSettings(s);
     mainWindow?.setAlwaysOnTop(flag);
   });
   ipcMain.handle('win:setOpacity', (_ev, opacity: number) => {
+    if (isUpdateLocked()) return;
     mainWindow?.setOpacity(Math.max(0.55, Math.min(1, opacity)));
   });
 }
@@ -500,13 +614,22 @@ if (!singleLock) {
     });
   });
 
-  app.on('before-quit', async () => {
+  app.on('before-quit', (event) => {
+    if (isUpdateLocked() && !allowUpdaterQuit) {
+      event.preventDefault();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+      return;
+    }
     isQuitting = true;
     if (updatePollTimer) {
       clearInterval(updatePollTimer);
       updatePollTimer = null;
     }
     globalShortcut.unregisterAll();
-    await dbManager.disconnect();
+    dbManager.disconnect().catch(() => {});
   });
 }

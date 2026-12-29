@@ -87,9 +87,20 @@ jobs:
       - name: Build unified Windows installers (NSIS + Portable)
         run: npm run dist:win
 
+      - name: Generate SHA256SUMS.txt integrity manifest
+        shell: pwsh
+        run: |
+          $exeFiles = Get-ChildItem -Path release -Filter *.exe | Sort-Object Name
+          $hashLines = $exeFiles | ForEach-Object {
+            $h = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($_.Name)"
+          }
+          Set-Content -Path "release/SHA256SUMS.txt" -Value ($hashLines -join "`n") -Encoding ASCII
+          Get-Content "release/SHA256SUMS.txt"
+
       - name: List generated Windows binaries
         shell: pwsh
-        run: Get-ChildItem -Path release -Filter *.exe | Select-Object Name, Length
+        run: Get-ChildItem -Path release -Include *.exe,SHA256SUMS.txt -File | Select-Object Name, Length
 
       - name: Upload Windows .exe installers as Artifact
         uses: actions/upload-artifact@v4
@@ -98,6 +109,7 @@ jobs:
           retention-days: 14
           path: |
             release/*.exe
+            release/SHA256SUMS.txt
             !release/*blockmap
           if-no-files-found: error
 
@@ -109,19 +121,20 @@ jobs:
         run: |
           $tag = $env:RELEASE_TAG
           $ver = $env:RELEASE_VERSION
-          $title = "HelperSQL v$ver (Beta) — SQL Server, PostgreSQL/Supabase y MySQL"
+          $title = "HelperSQL v$ver (Beta) — SQL Server, PostgreSQL/Supabase, MySQL y Actualizador Blindado"
           $setupName = "HelperSQL-Setup-$ver.exe"
           $portableName = "HelperSQL-Portable-$ver.exe"
           $setupPath = "release/$setupName"
           $portablePath = "release/$portableName"
-          $dlUrl = "https://github.com/EleazarL/HelperSQL/releases/download/$tag/$setupName"
+          $checksumPath = "release/SHA256SUMS.txt"
 
           $notesBody = @(
-            "## HelperSQL v$ver — Canal Beta (Multi-Motor SQL Remoto)"
+            "## HelperSQL v$ver — Canal Beta (Multi-Motor SQL Remoto + Actualizador Protegido)"
             ''
             '> **Pre-release Beta unificada:** conserva tus conexiones y sesiones, usa icono **BETA** en Windows y puedes volver a Estable en 1 clic desde **Actualizaciones y Notas Release**.'
             ''
             '### ¿Qué incluye esta Beta v1.5?'
+            '- **Actualización e instalación protegidas contra corrupción:** pantalla de bloqueo durante descarga/verificación/instalación (impide cambiar pestañas o cerrar HelperSQL a medias), descarga atómica `.part`, verificación criptográfica **SHA-256** (`SHA256SUMS.txt`) + encabezado ejecutable Windows (`PE/MZ`), cierre limpio de conexiones BD y bloqueo de Cancelar/`[X]` en el instalador NSIS mientras se copian archivos.'
             '- **Soporte nativo para 3 motores remotos:** **SQL Server** (`1433`), **PostgreSQL / Supabase / Neon** (`5432`/`6543`) y **MySQL / MariaDB** (`3306`) — 100% Solo Lectura.'
             '- **Nuevo formulario de conexión simplificado:** solo 4 campos esenciales a la vista, **pegado inteligente de Connection String / URI** (detecta Supabase y el placeholder `[YOUR-DATABASE-PASSWORD]`) y desplegable **Opciones avanzadas**.'
             '- **Enfoque 100% bases de datos remotas:** se retiró SQLite para mantener un instalador más ligero y enfocado en servidores/nube.'
@@ -136,6 +149,7 @@ jobs:
             '### Descargas directas para Windows (x64)'
             "- **Instalador Windows (Recomendado):** ``$setupName``"
             "- **Versión Portable:** ``$portableName``"
+            '- **Verificación de integridad:** `SHA256SUMS.txt`'
           ) -join "`n"
 
           $notesFile = "release/BETA_NOTES.md"
@@ -144,9 +158,9 @@ jobs:
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release edit $tag --title $title --notes-file $notesFile --prerelease --latest=false
-            gh release upload $tag $setupPath $portablePath --clobber
+            gh release upload $tag $setupPath $portablePath $checksumPath --clobber
           } else {
-            gh release create $tag $setupPath $portablePath --target ${{ github.sha }} --title $title --notes-file $notesFile --prerelease --latest=false
+            gh release create $tag $setupPath $portablePath $checksumPath --target ${{ github.sha }} --title $title --notes-file $notesFile --prerelease --latest=false
           }
 
       - name: Publish Latest GitHub Release (auto-detected by HelperSQL app)
@@ -179,8 +193,9 @@ jobs:
             "---"
             ""
             "### Descargas para Windows (x64)"
-            "- **Instalador Windows:** ``HelperSQL-Setup-$ver.exe`` (con actualización silenciosa y reinicio automático)."
+            "- **Instalador Windows:** ``HelperSQL-Setup-$ver.exe`` (con actualización protegida, verificación SHA-256 y reinicio automático)."
             "- **Versión Portable:** ``HelperSQL-Portable-$ver.exe`` (sin instalación)."
+            "- **Integridad SHA-256:** ``SHA256SUMS.txt``"
             ""
             "> Si ya tienes instalado **HelperSQL**, puedes actualizar directo desde la campanita **🔔 Actualizaciones y Notas Release**."
             "> Consulta el historial completo en [CHANGELOG.md](https://github.com/EleazarL/HelperSQL/blob/main/CHANGELOG.md)."
@@ -189,7 +204,10 @@ jobs:
           $notesFile = "release/RELEASE_NOTES.md"
           Set-Content -Path $notesFile -Value $notesBody -Encoding UTF8
 
-          $files = Get-ChildItem -Path release -Filter *.exe | ForEach-Object { $_.FullName }
+          $files = @(Get-ChildItem -Path release -Filter *.exe | ForEach-Object { $_.FullName })
+          if (Test-Path "release/SHA256SUMS.txt") {
+            $files += (Resolve-Path "release/SHA256SUMS.txt").Path
+          }
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release edit $tag --title $title --notes-file $notesFile --latest

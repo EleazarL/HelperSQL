@@ -20,6 +20,7 @@ interface TitleBarProps {
   schema: DatabaseSchema | null;
   connecting: boolean;
   updateInfo: UpdateCheckResult | null;
+  updateLocked?: boolean;
   onOpenUpdates: () => void;
   onOpenNewSession: () => void;
   onToggleAlwaysOnTop: () => void;
@@ -34,6 +35,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   schema,
   connecting,
   updateInfo,
+  updateLocked = false,
   onOpenUpdates,
   onOpenNewSession,
   onToggleAlwaysOnTop,
@@ -213,9 +215,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         {/* Windows 11 Native-Proportion Caption Controls */}
         <div className="flex items-stretch h-full">
           <button
-            onClick={() => window.helperSql.windowMinimize()}
-            title="Minimizar"
-            className="w-7 sm:w-9 h-full flex items-center justify-center text-ink-secondary hover:bg-hover hover:text-ink-primary cursor-pointer transition-colors"
+            disabled={updateLocked}
+            onClick={() => {
+              if (!updateLocked) window.helperSql.windowMinimize();
+            }}
+            title={updateLocked ? 'Bloqueado durante actualización' : 'Minimizar'}
+            className="w-7 sm:w-9 h-full flex items-center justify-center text-ink-secondary hover:bg-hover hover:text-ink-primary disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
           >
             <Minus className="w-3.5 h-3.5" />
           </button>
@@ -227,9 +232,16 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             <Maximize2 className="w-3 h-3" />
           </button>
           <button
-            onClick={() => window.helperSql.windowHideToTray()}
-            title="Ocultar a bandeja (Ctrl+Shift+Espacio)"
-            className="w-7 sm:w-9 h-full flex items-center justify-center text-ink-secondary hover:bg-rose-600 hover:text-white cursor-pointer transition-colors"
+            disabled={updateLocked}
+            onClick={() => {
+              if (!updateLocked) window.helperSql.windowHideToTray();
+            }}
+            title={
+              updateLocked
+                ? 'Cierre bloqueado durante actualización'
+                : 'Ocultar a bandeja (Ctrl+Shift+Espacio)'
+            }
+            className="w-7 sm:w-9 h-full flex items-center justify-center text-ink-secondary hover:bg-rose-600 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
           >
             <X className="w-3.5 h-3.5" />
           </button>

@@ -175,7 +175,31 @@ export interface UpdateCheckResult {
   releaseNotes: string;
   downloadUrl?: string;
   assetName?: string;
+  checksumUrl?: string;
+  expectedSize?: number;
   isPortable: boolean;
+  error?: string;
+}
+
+export type UpdatePhase =
+  | 'idle'
+  | 'downloading'
+  | 'verifying'
+  | 'installing'
+  | 'portable_ready'
+  | 'error';
+
+export interface UpdateProgressState {
+  active: boolean;
+  phase: UpdatePhase;
+  percent: number;
+  targetVersion?: string;
+  assetName?: string;
+  isPortable?: boolean;
+  receivedBytes?: number;
+  totalBytes?: number;
+  verifiedSha256?: boolean;
+  message?: string;
   error?: string;
 }
 
@@ -253,8 +277,15 @@ export interface HelperSqlBridge {
   getAppVersion: () => Promise<string>;
   checkForUpdates: () => Promise<UpdateCheckResult>;
   getReleaseNotes: () => Promise<{ releases: ReleaseNoteEntry[]; error?: string }>;
-  downloadAndInstallUpdate: (downloadUrl: string, assetName: string, isPortable: boolean) => Promise<{ ok: boolean; message?: string; error?: string }>;
+  getUpdateState: () => Promise<UpdateProgressState>;
+  downloadAndInstallUpdate: (
+    downloadUrl: string,
+    assetName: string,
+    isPortable: boolean,
+    options?: { checksumUrl?: string; expectedSize?: number; targetVersion?: string }
+  ) => Promise<{ ok: boolean; message?: string; error?: string }>;
   onUpdateProgress: (cb: (pct: number) => void) => () => void;
+  onUpdateState: (cb: (state: UpdateProgressState) => void) => () => void;
   onUpdateAvailable: (cb: (info: UpdateCheckResult) => void) => () => void;
   onOpenUpdatesView: (cb: () => void) => () => void;
 

@@ -172,7 +172,31 @@ export interface UpdateCheckResult {
   releaseNotes: string;
   downloadUrl?: string;
   assetName?: string;
+  checksumUrl?: string;
+  expectedSize?: number;
   isPortable: boolean;
+  error?: string;
+}
+
+export type UpdatePhase =
+  | 'idle'
+  | 'downloading'
+  | 'verifying'
+  | 'installing'
+  | 'portable_ready'
+  | 'error';
+
+export interface UpdateProgressState {
+  active: boolean;
+  phase: UpdatePhase;
+  percent: number;
+  targetVersion?: string;
+  assetName?: string;
+  isPortable?: boolean;
+  receivedBytes?: number;
+  totalBytes?: number;
+  verifiedSha256?: boolean;
+  message?: string;
   error?: string;
 }
 

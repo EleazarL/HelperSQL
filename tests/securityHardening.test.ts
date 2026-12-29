@@ -6,7 +6,12 @@ import {
 } from '../electron/services/aiService';
 import { checkReadOnlySqlLexical, sanitizeCsvCell } from '../electron/services/sqlLexicalCheck';
 import { DatabaseSchema } from '../electron/services/types';
-import { validateTrustedUpdateDownload } from '../electron/services/updateSecurity';
+import {
+  isValidPeHeader,
+  parseSha256Sums,
+  validateTrustedChecksumUrl,
+  validateTrustedUpdateDownload
+} from '../electron/services/updateSecurity';
 
 describe('Protección de tokens, API Keys y presupuesto de prompt (aiService)', () => {
   it('redacta API Keys explícitas y patrones de tokens (OpenAI, Gemini, Bearer, query key)', () => {
@@ -140,5 +145,32 @@ describe('Validación estricta de descargas del actualizador (validateTrustedUpd
         'script.bat'
       ).ok
     ).toBe(false);
+  });
+
+  it('valida URLs de SHA256SUMS.txt, parsea hashes SHA-256 y verifica encabezado PE (MZ)', () => {
+    expect(
+      validateTrustedChecksumUrl(
+        'https://github.com/EleazarL/HelperSQL/releases/download/v1.5.0-beta.39/SHA256SUMS.txt'
+      ).ok
+    ).toBe(true);
+    expect(
+      validateTrustedChecksumUrl(
+        'https://github.com/EleazarL/HelperSQL/releases/download/v1.5.0-beta.39/otro.txt'
+      ).ok
+    ).toBe(false);
+    expect(validateTrustedChecksumUrl('https://evil.example.com/SHA256SUMS.txt').ok).toBe(false);
+
+    const sampleManifest = [
+      'A'.repeat(64) + '  HelperSQL-Setup-1.5.0-beta.39.exe',
+      'b'.repeat(64) + ' *HelperSQL-Portable-1.5.0-beta.39.exe'
+    ].join('\n');
+
+    expect(parseSha256Sums(sampleManifest, 'HelperSQL-Setup-1.5.0-beta.39.exe')).toBe('a'.repeat(64));
+    expect(parseSha256Sums(sampleManifest, 'HelperSQL-Portable-1.5.0-beta.39.exe')).toBe('b'.repeat(64));
+    expect(parseSha256Sums(sampleManifest, 'NoExiste.exe')).toBeNull();
+
+    expect(isValidPeHeader(Buffer.from([0x4d, 0x5a, 0x90, 0x00]))).toBe(true);
+    expect(isValidPeHeader(Buffer.from('<html>Error 502</html>', 'utf8'))).toBe(false);
+    expect(isValidPeHeader(Buffer.alloc(0))).toBe(false);
   });
 });
