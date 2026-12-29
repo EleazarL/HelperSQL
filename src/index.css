@@ -1,73 +1,80 @@
+@import './styles/themes.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg-canvas: #111215;
-  --bg-rail: #14161A;
-  --bg-panel: #17191E;
-  --bg-elevated: #1E2128;
-  --bg-hover: #252932;
-  --bg-code: #0D0E11;
-  --border-subtle: #262932;
-  --border-strong: #343844;
-  --border-accent: rgba(229, 154, 60, 0.45);
-  --text-primary: #F3F4F6;
-  --text-secondary: #A1A7B5;
-  --text-muted: #6E7485;
-  --accent-primary: #E59A3C;
-  --accent-hover: #EEAB53;
-  --status-ok: #10B981;
-  --status-warn: #F59E0B;
-  --status-danger: #EF4444;
-  color-scheme: dark;
-}
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
-* {
-  box-sizing: border-box;
-}
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'IBM Plex Sans', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 
-html,
-body,
-#root {
-  height: 100%;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
-  font-family: 'IBM Plex Sans', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+    font-feature-settings: 'liga' 0, 'calt' 0;
+  }
 
-code,
-pre,
-kbd,
-.font-mono {
-  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
-  font-feature-settings: 'liga' 0, 'calt' 0;
-}
+  ::selection {
+    background-color: rgb(var(--rgb-accent-500) / 0.28);
+    color: var(--text-primary);
+  }
 
-::selection {
-  background-color: rgba(229, 154, 60, 0.28);
-  color: #F3F4F6;
-}
+  :focus-visible {
+    outline: 1.5px solid var(--accent-primary);
+    outline-offset: 1px;
+  }
 
-:focus-visible {
-  outline: 1.5px solid var(--accent-primary);
-  outline-offset: 1px;
-}
+  /* Scrollbars discretas adaptadas al tema activo */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
 
-.app-drag {
-  -webkit-app-region: drag;
-}
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-.app-no-drag {
-  -webkit-app-region: no-drag;
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--rgb-scrollbar));
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--rgb-scrollbar-hover));
+  }
 }
 
 @layer components {
+  /* Regiones de arrastre de ventana Electron sin marco nativo */
+  .app-drag {
+    -webkit-app-region: drag;
+  }
+
+  .app-no-drag {
+    -webkit-app-region: no-drag;
+  }
+
+  /* Insignia técnica de atajo de teclado (ej. Enter, Ctrl+Shift+Espacio) */
   .kbd-key {
     display: inline-flex;
     align-items: center;
@@ -80,30 +87,13 @@ kbd,
     font-family: 'JetBrains Mono', Consolas, monospace;
     font-size: 10px;
     line-height: 1.4;
-    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+    box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.35);
   }
-}
 
-.workbench-dot-canvas {
-  background-color: var(--bg-code);
-  background-image: radial-gradient(rgba(161, 167, 181, 0.14) 1px, transparent 1px);
-  background-size: 18px 18px;
-}
-
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #2C303A;
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #404654;
+  /* Lienzo punteado técnico del Diagrama ER */
+  .workbench-dot-canvas {
+    background-color: var(--bg-code);
+    background-image: radial-gradient(var(--dot-grid-color) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
 }

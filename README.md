@@ -38,6 +38,7 @@ En **HelperSQL v1.4** renovamos por completo el apartado visual para separarnos 
 - **Tipografía offline de ingeniería:** `IBM Plex Sans` para la interfaz y `JetBrains Mono` (con cifras tabulares y sin ligaduras ambiguas) empaquetadas directo dentro del ejecutable.
 - **Consola SQL Workbench (sin burbujas):** entradas estructuradas (`CONSULTA` / `ANÁLISIS SQL`), editor SQL con margen de numeración de líneas y **Data Grid tabular** con columna `#`, filas cebra y chips `NULL`.
 - **Shell nativo Windows 11:** controles de ventana proporcionados, riel lateral IDE con indicador vertical Ámbar Cobre y pestañas continuas tipo Workbench.
+- **Plantilla de colores y temas extensible:** tokens CSS RGB en [`src/styles/themes.css`](src/styles/themes.css) + guía completa en [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) con 4 paletas listas (`graphite-copper`, `obsidian-cyan`, `nord-frost`, `workbench-light`).
 
 ---
 

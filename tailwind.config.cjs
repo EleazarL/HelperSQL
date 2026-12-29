@@ -1,4 +1,21 @@
 /** @type {import('tailwindcss').Config} */
+const rgbVar = (name) => `rgb(var(${name}) / <alpha-value>)`;
+
+const accentScale = {
+  300: rgbVar('--rgb-accent-300'),
+  400: rgbVar('--rgb-accent-400'),
+  500: rgbVar('--rgb-accent-500'),
+  600: rgbVar('--rgb-accent-600'),
+  700: rgbVar('--rgb-accent-700')
+};
+
+const statusScale = {
+  300: rgbVar('--rgb-status-300'),
+  400: rgbVar('--rgb-status-400'),
+  500: rgbVar('--rgb-status-500'),
+  600: rgbVar('--rgb-status-600')
+};
+
 module.exports = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
@@ -8,37 +25,37 @@ module.exports = {
         mono: ['"JetBrains Mono"', '"Cascadia Code"', 'Consolas', 'monospace']
       },
       colors: {
-        canvas: '#111215',
-        rail: '#14161A',
-        panel: '#17191E',
-        elevated: '#1E2128',
-        hover: '#252932',
-        code: '#0D0E11',
+        /* Superficies semánticas (definidas en src/styles/themes.css) */
+        canvas: rgbVar('--rgb-canvas'),
+        rail: rgbVar('--rgb-rail'),
+        panel: rgbVar('--rgb-panel'),
+        elevated: rgbVar('--rgb-elevated'),
+        hover: rgbVar('--rgb-hover'),
+        code: rgbVar('--rgb-code'),
+
+        /* Bordes y líneas divisorias */
         line: {
-          subtle: '#262932',
-          strong: '#343844'
+          subtle: rgbVar('--rgb-line-subtle'),
+          strong: rgbVar('--rgb-line-strong')
         },
+
+        /* Jerarquía tipográfica */
         ink: {
-          primary: '#F3F4F6',
-          secondary: '#A1A7B5',
-          muted: '#6E7485'
+          primary: rgbVar('--rgb-ink-primary'),
+          secondary: rgbVar('--rgb-ink-secondary'),
+          muted: rgbVar('--rgb-ink-muted')
         },
-        copper: {
-          300: '#F5C17A',
-          400: '#EEAB53',
-          500: '#E59A3C',
-          600: '#C97E22',
-          700: '#9F6117'
-        },
-        jade: {
-          300: '#6EE7B7',
-          400: '#34D399',
-          500: '#10B981',
-          600: '#059669'
-        }
+
+        /* Acento principal (alias `accent-*` y `copper-*` apuntan al tema activo) */
+        copper: accentScale,
+        accent: accentScale,
+
+        /* Estado semántico Solo Lectura / Conectado (alias `status-*` y `jade-*`) */
+        jade: statusScale,
+        status: statusScale
       },
       boxShadow: {
-        workbench: '0 12px 32px -8px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04)'
+        workbench: 'var(--shadow-workbench)'
       }
     }
   },
