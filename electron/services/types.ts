@@ -1,11 +1,10 @@
 export type AuthMode = 'sql' | 'ntlm';
-export type DbEngine = 'sqlserver' | 'sqlite';
+export type DbEngine = 'sqlserver' | 'postgres' | 'mysql';
 
 export interface SqlConnectionConfig {
   id: string;
   name: string;
   engine: DbEngine;
-  // SQL Server fields
   server: string;
   port: number;
   instanceName?: string;
@@ -16,8 +15,6 @@ export interface SqlConnectionConfig {
   domain?: string;
   encrypt: boolean;
   trustServerCertificate: boolean;
-  // SQLite field
-  filePath?: string;
 }
 
 export type AiProvider = 'openai' | 'azure' | 'gemini';

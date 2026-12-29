@@ -1,5 +1,5 @@
 export type AuthMode = 'sql' | 'ntlm';
-export type DbEngine = 'sqlserver' | 'sqlite';
+export type DbEngine = 'sqlserver' | 'postgres' | 'mysql';
 
 export interface SqlConnectionConfig {
   id: string;
@@ -15,7 +15,6 @@ export interface SqlConnectionConfig {
   domain?: string;
   encrypt: boolean;
   trustServerCertificate: boolean;
-  filePath?: string;
 }
 
 export type AiProvider = 'openai' | 'azure' | 'gemini';
@@ -220,14 +219,12 @@ export interface HelperSqlBridge {
   toggleFavoriteRecipe: (recipeKey: string) => Promise<AppSettings>;
   markKeywordLearned: (keyword: string) => Promise<AppSettings>;
 
-  // Connections & Multi-DB (SQL Server + SQLite)
+  // Connections & Multi-DB (SQL Server + PostgreSQL/Supabase + MySQL)
   testConnection: (cfg: SqlConnectionConfig) => Promise<{ ok: boolean; version?: string; error?: string }>;
   connect: (connectionId: string) => Promise<DatabaseSchema>;
   disconnect: (connectionId?: string) => Promise<{ ok: boolean }>;
   reloadSchema: (connectionId: string) => Promise<DatabaseSchema>;
   getSchema: (connectionId: string) => Promise<DatabaseSchema | null>;
-  pickSqliteFile: () => Promise<{ canceled: boolean; files: Array<{ name: string; filePath: string }> }>;
-  pickSqliteFolder: () => Promise<{ canceled: boolean; folderPath?: string; files: Array<{ name: string; filePath: string }> }>;
 
   // Query & plugins scoped to connectionId
   executeQuery: (connectionId: string, sqlText: string) => Promise<QueryResult>;

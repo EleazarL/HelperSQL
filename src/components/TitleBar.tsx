@@ -43,7 +43,20 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const [opacity, setOpacity] = useState(1);
 
-  const engineLabel = schema ? (schema.engine === 'sqlite' ? 'SQLite' : 'MSSQL') : null;
+  const engineLabel = schema
+    ? schema.engine === 'postgres'
+      ? 'PG'
+      : schema.engine === 'mysql'
+      ? 'MySQL'
+      : 'MSSQL'
+    : null;
+  const engineFullName = schema
+    ? schema.engine === 'postgres'
+      ? 'PostgreSQL'
+      : schema.engine === 'mysql'
+      ? 'MySQL'
+      : 'SQL Server'
+    : '';
   const isBetaBuild = /beta|preview/i.test(appVersion);
 
   return (
@@ -71,7 +84,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           onClick={onOpenNewSession}
           title={
             activeSession
-              ? `Sesión activa: ${activeSession.title}${schema ? ` (${schema.engine === 'sqlite' ? 'SQLite' : 'SQL Server'})` : ''}`
+              ? `Sesión activa: ${activeSession.title}${schema ? ` (${engineFullName})` : ''}`
               : 'Abrir nueva sesión de BD'
           }
           className="app-no-drag inline-flex items-center gap-1.5 bg-code border border-line-subtle hover:border-copper-500/70 rounded-md px-2 py-0.5 text-[11px] text-ink-primary min-w-0 max-w-full sm:max-w-[240px] whitespace-nowrap cursor-pointer transition-colors overflow-hidden"

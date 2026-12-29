@@ -5,6 +5,7 @@ export interface LexicalValidationResult {
 }
 
 const FORBIDDEN_PATTERNS = [
+  // Standard DML / DDL
   'INSERT',
   'UPDATE',
   'DELETE',
@@ -15,8 +16,11 @@ const FORBIDDEN_PATTERNS = [
   'ALTER',
   'CREATE',
   'RENAME',
+  // Stored procedures / execution / admin
   'EXEC',
   'EXECUTE',
+  'CALL',
+  'DO',
   'SP_EXECUTESQL',
   'SP_OA[A-Z0-9_]*',
   'XP_[A-Z0-9_]*',
@@ -29,10 +33,32 @@ const FORBIDDEN_PATTERNS = [
   'KILL',
   'DBCC',
   'BULK',
+  // External / file / SSRF access (SQL Server, PostgreSQL, MySQL)
   'OPENROWSET',
   'OPENDATASOURCE',
   'OPENQUERY',
   'OPEN\\s+(?:MASTER|SYMMETRIC|ASYMMETRIC)',
+  'COPY',
+  'LOAD\\s+(?:DATA|XML)',
+  'INTO\\s+(?:OUTFILE|DUMPFILE)',
+  'OUTFILE',
+  'DUMPFILE',
+  'PG_READ_FILE',
+  'PG_READ_BINARY_FILE',
+  'PG_LS_DIR',
+  'PG_STAT_FILE',
+  'PG_EXECUTE_SERVER_PROGRAM',
+  'LO_IMPORT',
+  'LO_EXPORT',
+  'LO_UNLINK',
+  'DBLINK(?:_EXEC|_CONNECT)?',
+  'PG_TERMINATE_BACKEND',
+  'PG_CANCEL_BACKEND',
+  'PG_RELOAD_CONF',
+  'PG_SLEEP',
+  'SLEEP',
+  'BENCHMARK',
+  // Server state / locking / maintenance
   'RECONFIGURE',
   'WAITFOR',
   'INTO',
@@ -46,7 +72,21 @@ const FORBIDDEN_PATTERNS = [
   'ATTACH',
   'DETACH',
   'VACUUM',
+  'ANALYZE',
+  'CLUSTER',
   'REINDEX',
+  'REFRESH',
+  'LISTEN',
+  'NOTIFY',
+  'LOCK',
+  'UNLOCK',
+  'FLUSH',
+  'RESET',
+  'PURGE',
+  'OPTIMIZE',
+  'REPAIR',
+  'HANDLER',
+  'FOR\\s+(?:UPDATE|NO\\s+KEY\\s+UPDATE|SHARE|KEY\\s+SHARE)',
   'LOAD_EXTENSION',
   'DISABLE\\s+TRIGGER',
   'ENABLE\\s+TRIGGER',
@@ -63,6 +103,7 @@ const FORBIDDEN_PATTERNS = [
   'THROW',
   'SEND\\s+ON\\s+CONVERSATION',
   'BEGIN\\s+(?:DISTRIBUTED\\s+)?TRAN(?:SACTION)?',
+  'START\\s+TRANSACTION',
   'SAVE\\s+TRAN(?:SACTION)?',
   'SAVEPOINT',
   'COMMIT',
@@ -71,6 +112,7 @@ const FORBIDDEN_PATTERNS = [
 
 const FORBIDDEN_REGEX = new RegExp(`\\b(${FORBIDDEN_PATTERNS.join('|')})\\b`, 'i');
 const GO_BATCH_REGEX = /^\s*GO(?:\s+\d+)?\s*$/im;
+const PG_DOLLAR_QUOTE_REGEX = /\$[A-Za-z0-9_]*\$/;
 
 export interface StripResult {
   text: string;
@@ -80,10 +122,10 @@ export interface StripResult {
 }
 
 /**
- * Strips SQL comments (-- and nested /* ... *\/), single-quoted string literals ('...'),
- * bracketed T-SQL identifiers ([...]), and double-quoted identifiers ("..."),
- * replacing literals with '' and delimited identifiers with __ident__ so keywords
- * inside data/column names do not cause false positives and hidden comments cannot mask commands.
+ * Strips SQL comments (--, # in MySQL, and nested /* ... *\/), single-quoted string literals ('...'),
+ * bracketed T-SQL identifiers ([...]), double-quoted identifiers ("..."), and MySQL backticks (`...`),
+ * replacing literals with '' and delimited identifiers with __ident__ so keywords inside
+ * data or column names do not cause false positives and comments cannot mask commands.
  */
 export function inspectAndStripSql(sql: string): StripResult {
   let out = '';
@@ -125,12 +167,14 @@ export function inspectAndStripSql(sql: string): StripResult {
       continue;
     }
 
-    // Single-quoted string literal (handles N'...' too since N stays before '')
+    // Single-quoted string literal (handles '' and backslash escapes in MySQL/Postgres E'...')
     if (ch === "'") {
       i++;
       let closed = false;
       while (i < len) {
-        if (sql[i] === "'" && sql[i + 1] === "'") {
+        if (sql[i] === '\\' && i + 1 < len) {
+          i += 2;
+        } else if (sql[i] === "'" && sql[i + 1] === "'") {
           i += 2;
         } else if (sql[i] === "'") {
           i++;
@@ -173,6 +217,26 @@ export function inspectAndStripSql(sql: string): StripResult {
         if (sql[i] === '"' && sql[i + 1] === '"') {
           i += 2;
         } else if (sql[i] === '"') {
+          i++;
+          closed = true;
+          break;
+        } else {
+          i++;
+        }
+      }
+      if (!closed) unclosedIdentifier = true;
+      out += ' __ident__ ';
+      continue;
+    }
+
+    // Backtick-quoted MySQL identifier: `column` (with `` escape)
+    if (ch === '`') {
+      i++;
+      let closed = false;
+      while (i < len) {
+        if (sql[i] === '`' && sql[i + 1] === '`') {
+          i += 2;
+        } else if (sql[i] === '`') {
           i++;
           closed = true;
           break;
@@ -235,6 +299,13 @@ export function checkReadOnlySqlLexical(rawSql: string): LexicalValidationResult
     return {
       allowed: false,
       reason: 'Modo solo lectura estricto: no se permiten múltiples lotes separados por "GO".'
+    };
+  }
+
+  if (PG_DOLLAR_QUOTE_REGEX.test(stripped)) {
+    return {
+      allowed: false,
+      reason: 'Modo solo lectura estricto: los bloques con delimitadores "$$" están bloqueados.'
     };
   }
 

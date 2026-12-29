@@ -433,7 +433,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-jade-400" />
               <div>
                 <strong className="text-ink-primary">Solo lectura estricta siempre activa</strong> —
-                bloquea escritura y DDL tanto en SQL Server como en SQLite.
+                bloquea escritura y DDL en SQL Server, PostgreSQL / Supabase y MySQL / MariaDB.
               </div>
             </div>
 

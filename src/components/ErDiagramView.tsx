@@ -210,7 +210,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
     );
   }
 
-  const labelOf = (t: TableMeta) => (schema.engine === 'sqlite' ? t.name : t.fullName);
+  const labelOf = (t: TableMeta) => (schema.engine === 'mysql' ? t.name : t.fullName);
   const shortNameOf = (fullName: string) => {
     const found = scopedTables.find((t) => t.fullName === fullName);
     return found ? labelOf(found) : fullName;

@@ -4,6 +4,21 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
+## v1.5.0-beta — Motores Remotos (SQL Server, PostgreSQL/Supabase y MySQL) y Nuevo Formulario
+
+### Novedades (Canal Beta)
+- **Soporte nativo multi-motor remoto (100% Solo Lectura):**
+  - **PostgreSQL / Supabase / Neon** (`pg` con transacciones `BEGIN READ ONLY`, `statement_timeout` y filtrado automático de esquemas internos de Supabase dejando limpios tus esquemas como `public`).
+  - **MySQL / MariaDB** (`mysql2` con `multipleStatements: false` y `START TRANSACTION READ ONLY`).
+  - **Microsoft SQL Server** (`mssql` `v12.8.9` con `readOnlyIntent: true`).
+- **Formulario de conexión simplificado e inteligente:**
+  - Selector visual de los 3 motores y caja rápida de **pegado de Connection String / URI** (`postgresql://...`, `mysql://...`, `mssql://...`, `Server=...`) con detección automática de Supabase y del placeholder `[YOUR-DATABASE-PASSWORD]`.
+  - Solo **4 campos esenciales** a la vista (*Servidor, Base de datos, Usuario, Contraseña*); Puerto, Esquema, Autenticación NTLM y SSL agrupados en **`▸ Opciones avanzadas`**.
+- **Enfoque 100% bases de datos remotas:** se retiró **SQLite** (y `sql.js`) con migración automática limpia de configuraciones previas.
+- **Validador Solo Lectura, Generador JOIN e IA multi-dialecto:** protección léxica + AST para `TransactSQL`, `PostgreSQL` y `MySQL`, manteniendo activo el **Modo Solo Copiar** para scripts de referencia `INSERT`/`UPDATE`/`DELETE`.
+
+---
+
 ## v1.4 (Hardening de Seguridad y Estabilidad) — Auditoría Pre-Plugins DBA
 
 ### Seguridad, Tokens y Estabilidad de Conexiones

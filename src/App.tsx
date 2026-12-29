@@ -241,89 +241,6 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleAddSqliteFiles = async (files: Array<{ name: string; filePath: string }>) => {
-    let nextConns = [...settings.connections];
-    let nextSessions = [...settings.chats];
-    let lastSessionId = settings.activeChatId;
-    let lastConnId = settings.activeConnectionId;
-
-    for (const file of files) {
-      let existing = nextConns.find(
-        (c) => c.engine === 'sqlite' && c.filePath?.toLowerCase() === file.filePath.toLowerCase()
-      );
-      if (!existing) {
-        existing = {
-          id: `conn-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-          name: file.name.replace(/\.(db|sqlite|sqlite3|db3)$/i, ''),
-          engine: 'sqlite',
-          server: '',
-          port: 0,
-          database: file.name,
-          authMode: 'sql',
-          username: '',
-          encrypt: false,
-          trustServerCertificate: false,
-          filePath: file.filePath
-        } as SqlConnectionConfig;
-        nextConns.push(existing);
-      }
-
-      const intermediate: AppSettings = {
-        ...settings,
-        connections: nextConns,
-        chats: nextSessions,
-        activeChatId: lastSessionId,
-        activeConnectionId: existing.id
-      };
-      await window.helperSql.saveSettings(intermediate);
-
-      const schema = await window.helperSql.connect(existing.id);
-      setSchemasByConn((prev) => ({ ...prev, [existing!.id]: schema }));
-
-      const existingSession = nextSessions.find((c) => c.connectionId === existing!.id);
-      if (existingSession) {
-        nextSessions = nextSessions.map((c) =>
-          c.id === existingSession.id ? { ...c, isOpen: true } : c
-        );
-        lastSessionId = existingSession.id;
-      } else {
-        const session: ChatSession = {
-          id: `sess-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-          title: existing.name,
-          connectionId: existing.id,
-          isOpen: true,
-          messages: [],
-          aiHistory: [],
-          createdAt: new Date().toISOString()
-        };
-        nextSessions.push(session);
-        lastSessionId = session.id;
-      }
-      lastConnId = existing.id;
-    }
-
-    await persistSettings({
-      ...settings,
-      connections: nextConns,
-      chats: nextSessions,
-      activeChatId: lastSessionId,
-      activeConnectionId: lastConnId
-    });
-    if (activeView === 'settings' || activeView === 'learn' || activeView === 'dba') {
-      setActiveView('chat');
-    }
-  };
-
-  const handleQuickSqliteFile = async () => {
-    const res = await window.helperSql.pickSqliteFile();
-    if (res.canceled || res.files.length === 0) return;
-    try {
-      await handleAddSqliteFiles(res.files);
-    } catch (err) {
-      setConnectError(err instanceof Error ? err.message : String(err));
-    }
-  };
-
   const handleSelectSession = async (sessionId: string) => {
     const target = settings.chats.find((c) => c.id === sessionId);
     if (!target) return;
@@ -649,7 +566,6 @@ export const App: React.FC = () => {
               schema={activeSchema}
               onOpenNewSession={openNewSessionModal}
               onOpenAiSettings={() => handleOpenSettings('ai')}
-              onQuickSqliteFile={handleQuickSqliteFile}
               onUpdateActiveSession={handleUpdateActiveSession}
               onOpenKeyword={handleOpenKeyword}
               onToggleFavorite={handleToggleFavorite}
@@ -733,7 +649,6 @@ export const App: React.FC = () => {
         onSaveConnectionAndOpenSession={handleSaveConnectionAndOpenSession}
         onCreateChatFromConnection={handleCreateSessionFromConnection}
         onDeleteConnection={handleDeleteConnection}
-        onAddSqliteFiles={handleAddSqliteFiles}
       />
     </div>
   );

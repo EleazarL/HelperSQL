@@ -2,10 +2,10 @@ name: Build & Validate HelperSQL (Windows)
 
 on:
   push:
-    branches: [main, 'design/visual-refresh-v1.4']
+    branches: [main, 'beta/**', 'design/**']
     tags: ['v*']
   pull_request:
-    branches: [main, 'design/**']
+    branches: [main, 'beta/**', 'design/**']
   workflow_dispatch:
 
 permissions:
@@ -109,7 +109,7 @@ jobs:
         run: |
           $tag = $env:RELEASE_TAG
           $ver = $env:RELEASE_VERSION
-          $title = "HelperSQL v$ver (Beta) — Rediseño Visual SQL Workbench"
+          $title = "HelperSQL v$ver (Beta) — SQL Server, PostgreSQL/Supabase y MySQL"
           $setupName = "HelperSQL-Setup-$ver.exe"
           $portableName = "HelperSQL-Portable-$ver.exe"
           $setupPath = "release/$setupName"
@@ -117,29 +117,25 @@ jobs:
           $dlUrl = "https://github.com/EleazarL/HelperSQL/releases/download/$tag/$setupName"
 
           $notesBody = @(
-            "## HelperSQL v$ver — Canal Beta (App Unificada)"
+            "## HelperSQL v$ver — Canal Beta (Multi-Motor SQL Remoto)"
             ''
-            '> **Una sola aplicación en Windows con canal seleccionable:** conserva intactas tus conexiones SQL, credenciales DPAPI y sesiones guardadas. Mientras ejecutes una versión Beta, HelperSQL muestra su **icono BETA** en Windows y la insignia `BETA` en la barra superior; al volver o actualizar a una versión Estable, recupera automáticamente el **nuevo logo limpio Graphite & Copper** sin insignia Beta.'
+            '> **Pre-release Beta unificada:** conserva tus conexiones y sesiones, usa icono **BETA** en Windows y puedes volver a Estable en 1 clic desde **Actualizaciones y Notas Release**.'
             ''
-            '### ¿Qué incluye esta Beta? (v1.4 Visual Refactor + Canal Beta Integrado)'
-            '- **Interruptor de Canal Beta en la app (`🔔 Actualizaciones y Notas Release`):** activa o desactiva *"Recibir versiones Beta / Pruebas"* en 1 clic, con botón para **volver a la versión Estable** cuando quieras.'
-            '- **Nuevo logo nativo de Windows (`icon.ico` / `icon-beta.ico`):** icono BETA distintivo en versiones de prueba y nuevo icono limpio Graphite & Copper en versiones Estables.'
-            '- **Nueva identidad Graphite & Copper SQL Workbench:** grafito carbono neutro, acento Ámbar Cobre técnico y Esmeralda semántico para `SOLO LECTURA`.'
-            '- **Adiós diseño genérico de IA:** sin burbujas de chat, sin gradientes neón ni destellos `Sparkles`; isotipo geométrico propio.'
-            '- **Tipografía empaquetada offline:** `IBM Plex Sans` (UI) + `JetBrains Mono` (SQL, esquemas y números tabulares).'
-            '- **Consola SQL + Editor con numeración de líneas + Data Grid tabular:** cabecera fija, columna `#`, chips `NULL` y números alineados.'
-            '- **Explorador estilo TablePlus y Diagrama ER técnico:** lienzo punteado, aristas Bézier Cobre/Esmeralda y responsividad completa `320px → 1920px+`.'
+            '### ¿Qué incluye esta Beta v1.5?'
+            '- **Soporte nativo para 3 motores remotos:** **SQL Server** (`1433`), **PostgreSQL / Supabase / Neon** (`5432`/`6543`) y **MySQL / MariaDB** (`3306`) — 100% Solo Lectura.'
+            '- **Nuevo formulario de conexión simplificado:** solo 4 campos esenciales a la vista, **pegado inteligente de Connection String / URI** (detecta Supabase y el placeholder `[YOUR-DATABASE-PASSWORD]`) y desplegable **Opciones avanzadas**.'
+            '- **Enfoque 100% bases de datos remotas:** se retiró SQLite para mantener un instalador más ligero y enfocado en servidores/nube.'
+            '- **Seguridad Solo Lectura multi-dialecto + Modo Solo Copiar:** validación léxica + AST por dialecto (`TransactSQL`, `PostgreSQL`, `MySQL`) + bloqueo a nivel motor (`BEGIN READ ONLY` en Postgres, `TRANSACTION READ ONLY` en MySQL, `readOnlyIntent` en SQL Server).'
+            '- **Esquema Real, Buscador FK y Diagrama ER:** filtrado automático de esquemas internos de Supabase dejando limpios tus esquemas reales (`public`, etc.).'
             ''
             '---'
             ''
-            '### Instalar o actualizar a esta Beta en 1 solo comando (PowerShell)'
-            '```powershell'
-            "iwr `"$dlUrl`" -OutFile `"`$env:USERPROFILE\Downloads\$setupName`"; Start-Process `"`$env:USERPROFILE\Downloads\$setupName`""
-            '```'
+            '### Actualizar desde HelperSQL'
+            'Activa **"Recibir versiones Beta / Pruebas"** en la campanita **🔔 Actualizaciones y Notas Release** y pulsa **Buscar actualizaciones**.'
             ''
             '### Descargas directas para Windows (x64)'
-            "- **Instalador Windows (Recomendado):** ``$setupName`` — actualiza sobre tu instalación actual conservando tus datos y creando/actualizando el acceso directo con icono **BETA**."
-            "- **Versión Portable:** ``$portableName`` — ejecutable sin instalación."
+            "- **Instalador Windows (Recomendado):** ``$setupName``"
+            "- **Versión Portable:** ``$portableName``"
           ) -join "`n"
 
           $notesFile = "release/BETA_NOTES.md"

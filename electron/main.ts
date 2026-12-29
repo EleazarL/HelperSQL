@@ -18,7 +18,6 @@ import {
   testAiConnection
 } from './services/aiService';
 import { findRelationPath } from './services/relationPath';
-import { scanFolderForSqliteFiles } from './services/sqliteService';
 import { DatabaseManager } from './services/sqlService';
 import { validateReadOnlySql } from './services/sqlValidator';
 import { StoreService } from './services/storeService';
@@ -143,8 +142,8 @@ function createTray(): void {
   tray = new Tray(icon.resize({ width: 16, height: 16 }));
   tray.setToolTip(
     IS_BETA_BUILD
-      ? 'HelperSQL Beta — Canal Vista Previa SQL Server & SQLite (Solo Lectura)'
-      : 'HelperSQL — Asistente SQL Server & SQLite (Solo Lectura)'
+      ? 'HelperSQL Beta — SQL Server, PostgreSQL/Supabase & MySQL (Solo Lectura)'
+      : 'HelperSQL — Workbench SQL Server, PostgreSQL & MySQL (Solo Lectura)'
   );
 
   const rebuildMenu = () => {
@@ -294,37 +293,7 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('settings:learnKeyword', (_ev, kw: string) => store.markKeywordLearned(kw));
 
-  // SQLite File & Folder Pickers
-  ipcMain.handle('sqlite:pickFile', async () => {
-    if (!mainWindow) return { canceled: true, files: [] };
-    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
-      title: 'Abrir base de datos SQLite',
-      properties: ['openFile', 'multiSelections'],
-      filters: [
-        { name: 'Bases de datos SQLite', extensions: ['db', 'sqlite', 'sqlite3', 'db3'] },
-        { name: 'Todos los archivos', extensions: ['*'] }
-      ]
-    });
-    if (canceled || !filePaths.length) return { canceled: true, files: [] };
-    return {
-      canceled: false,
-      files: filePaths.map((fp) => ({ name: path.basename(fp), filePath: fp }))
-    };
-  });
-
-  ipcMain.handle('sqlite:pickFolder', async () => {
-    if (!mainWindow) return { canceled: true, files: [] };
-    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
-      title: 'Abrir carpeta con bases de datos SQLite',
-      properties: ['openDirectory']
-    });
-    if (canceled || !filePaths.length) return { canceled: true, files: [] };
-    const folderPath = filePaths[0];
-    const files = scanFolderForSqliteFiles(folderPath);
-    return { canceled: false, folderPath, files };
-  });
-
-  // Multi-DB Connections
+  // Multi-DB Connections (SQL Server, PostgreSQL/Supabase, MySQL/MariaDB)
   ipcMain.handle('sql:test', (_ev, cfg: SqlConnectionConfig) => dbManager.testConnection(cfg));
 
   ipcMain.handle('sql:connect', async (_ev, connectionId: string) => {

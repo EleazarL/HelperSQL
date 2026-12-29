@@ -1,20 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
+  ChevronDown,
+  ChevronRight,
   Database,
   Eye,
   EyeOff,
-  FileCode2,
-  FolderOpen,
+  Link2,
   Loader2,
   Pencil,
   Server,
+  ShieldCheck,
   Trash2,
   X
 } from 'lucide-react';
-import { DatabaseSchema, SqlConnectionConfig } from '../types';
+import {
+  getDefaultPort,
+  getEngineDisplay,
+  parseConnectionUri
+} from '../../electron/services/connectionUri';
+import { DatabaseSchema, DbEngine, SqlConnectionConfig } from '../types';
 
-export type NewSessionModalTab = 'sqlserver' | 'sqlite' | 'saved';
+export type NewSessionModalTab = 'new' | 'saved' | DbEngine;
 
 interface NewChatModalProps {
   open: boolean;
@@ -33,18 +40,17 @@ interface NewChatModalProps {
     title?: string
   ) => Promise<void>;
   onDeleteConnection: (connectionId: string) => Promise<void>;
-  onAddSqliteFiles: (files: Array<{ name: string; filePath: string }>) => Promise<void>;
 }
 
-function emptySqlServerConnection(): SqlConnectionConfig {
+function emptyConnection(engine: DbEngine = 'postgres'): SqlConnectionConfig {
   return {
     id: `conn-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     name: '',
-    engine: 'sqlserver',
-    server: 'localhost',
-    port: 1433,
+    engine,
+    server: engine === 'sqlserver' ? 'localhost' : '',
+    port: getDefaultPort(engine),
     instanceName: '',
-    database: '',
+    database: engine === 'postgres' ? 'postgres' : '',
     authMode: 'sql',
     username: '',
     password: '',
@@ -54,6 +60,12 @@ function emptySqlServerConnection(): SqlConnectionConfig {
   };
 }
 
+const ENGINE_OPTIONS: Array<{ id: DbEngine; label: string; sub: string }> = [
+  { id: 'postgres', label: 'PostgreSQL', sub: 'Supabase · Neon' },
+  { id: 'sqlserver', label: 'SQL Server', sub: 'Local · Azure SQL' },
+  { id: 'mysql', label: 'MySQL', sub: 'MySQL · MariaDB' }
+];
+
 export const NewChatModal: React.FC<NewChatModalProps> = ({
   open,
   initialTab,
@@ -62,48 +74,53 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
   onClose,
   onSaveConnectionAndOpenSession,
   onCreateChatFromConnection,
-  onDeleteConnection,
-  onAddSqliteFiles
+  onDeleteConnection
 }) => {
-  const [tab, setTab] = useState<NewSessionModalTab>('sqlserver');
+  const [tab, setTab] = useState<'new' | 'saved'>('new');
 
-  // SQL Server emergent form state
-  const [sqlForm, setSqlForm] = useState<SqlConnectionConfig>(emptySqlServerConnection());
-  const [sqlSchemaFilter, setSqlSchemaFilter] = useState('');
+  // Connection form state
+  const [form, setForm] = useState<SqlConnectionConfig>(emptyConnection('postgres'));
+  const [uriInput, setUriInput] = useState('');
+  const [schemaFilter, setSchemaFilter] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const [testingSql, setTestingSql] = useState(false);
-  const [sqlMsg, setSqlMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
 
   // Saved connections tab state
   const [selectedConnId, setSelectedConnId] = useState<string>('');
   const [savedSchemaFilter, setSavedSchemaFilter] = useState<string>('');
   const [savedCustomTitle, setSavedCustomTitle] = useState<string>('');
 
-  // SQLite folder scan state
-  const [folderFiles, setFolderFiles] = useState<Array<{ name: string; filePath: string }>>([]);
-  const [selectedFolderPaths, setSelectedFolderPaths] = useState<Set<string>>(new Set());
-  const [folderPath, setFolderPath] = useState<string | null>(null);
-
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
-      const resolvedTab: NewSessionModalTab =
-        initialTab || (connections.length > 0 ? 'saved' : 'sqlserver');
+      const requestedEngine: DbEngine | null =
+        initialTab === 'sqlserver' || initialTab === 'postgres' || initialTab === 'mysql'
+          ? initialTab
+          : null;
+
+      const resolvedTab: 'new' | 'saved' =
+        initialTab === 'saved'
+          ? 'saved'
+          : requestedEngine || initialTab === 'new' || connections.length === 0
+          ? 'new'
+          : 'saved';
+
       setTab(resolvedTab);
-      setSqlForm(emptySqlServerConnection());
-      setSqlSchemaFilter('');
-      setSqlMsg(null);
+      setForm(emptyConnection(requestedEngine || 'postgres'));
+      setUriInput('');
+      setSchemaFilter('');
+      setStatusMsg(null);
       setShowPass(false);
+      setShowAdvanced(false);
 
       setSelectedConnId(connections[0]?.id || '');
       setSavedSchemaFilter('');
       setSavedCustomTitle('');
-
-      setFolderFiles([]);
-      setFolderPath(null);
-      setSelectedFolderPaths(new Set());
       setError(null);
     }
   }, [open, initialTab, connections.length]);
@@ -112,51 +129,126 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
 
   const selectedConn = connections.find((c) => c.id === selectedConnId);
   const loadedSchema = selectedConnId ? schemasByConn[selectedConnId] : undefined;
+  const engineMeta = getEngineDisplay(form.engine);
 
-  const handleTestSqlServer = async () => {
-    if (!sqlForm.server.trim() || !sqlForm.database.trim()) {
-      setSqlMsg({ ok: false, text: 'Indica al menos Servidor y Base de datos.' });
+  const handleSelectEngine = (nextEngine: DbEngine) => {
+    setForm((prev) => {
+      const prevDefaultPort = getDefaultPort(prev.engine);
+      const keepCustomPort = prev.port && prev.port !== prevDefaultPort;
+      const nextDb =
+        nextEngine === 'postgres' && (!prev.database || prev.database === 'postgres')
+          ? 'postgres'
+          : prev.database === 'postgres' && nextEngine !== 'postgres'
+          ? ''
+          : prev.database;
+      const nextServer =
+        nextEngine === 'sqlserver' && !prev.server
+          ? 'localhost'
+          : nextEngine !== 'sqlserver' && prev.server === 'localhost'
+          ? ''
+          : prev.server;
+      return {
+        ...prev,
+        engine: nextEngine,
+        server: nextServer,
+        database: nextDb,
+        port: keepCustomPort ? prev.port : getDefaultPort(nextEngine),
+        authMode: nextEngine === 'sqlserver' ? prev.authMode : 'sql'
+      };
+    });
+    if (nextEngine === 'mysql') setSchemaFilter('');
+    setStatusMsg(null);
+  };
+
+  const applyUriString = (raw: string) => {
+    const res = parseConnectionUri(raw);
+    if (!res.ok || !res.engine) {
+      setStatusMsg({ ok: false, text: res.error || 'No se pudo leer la cadena de conexión.' });
       return;
     }
-    setTestingSql(true);
-    setSqlMsg(null);
-    try {
-      const res = await window.helperSql.testConnection(sqlForm);
-      if (res.ok) {
-        setSqlMsg({ ok: true, text: `Conexión exitosa: ${res.version || 'SQL Server listo'}` });
-      } else {
-        setSqlMsg({ ok: false, text: res.error || 'No se pudo conectar.' });
-      }
-    } catch (err) {
-      setSqlMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setTestingSql(false);
+
+    setForm((prev) => ({
+      ...prev,
+      engine: res.engine!,
+      server: res.server || prev.server,
+      port: res.port || getDefaultPort(res.engine!),
+      instanceName: res.instanceName || '',
+      database: res.database || prev.database,
+      username: res.username || prev.username,
+      password: res.password !== undefined && res.password !== '' ? res.password : prev.password,
+      encrypt: res.encrypt ?? true,
+      trustServerCertificate: true,
+      authMode: 'sql',
+      name:
+        prev.name ||
+        (res.isSupabase ? 'Supabase' : res.database || res.server || '')
+    }));
+
+    // Clear raw URI immediately so credentials don't remain visible in plain text
+    setUriInput('');
+
+    if (res.passwordPlaceholderDetected) {
+      setStatusMsg({
+        ok: true,
+        text: res.isSupabase
+          ? 'Datos de Supabase completados. Escribe tu contraseña real abajo y pulsa Probar conexión.'
+          : 'Datos completados desde la URI. Escribe tu contraseña real abajo para conectar.'
+      });
+      setTimeout(() => passwordInputRef.current?.focus(), 40);
+    } else {
+      setStatusMsg({
+        ok: true,
+        text: `Datos cargados (${getEngineDisplay(res.engine).fullLabel} · puerto ${res.port}). Pulsa Probar conexión.`
+      });
     }
   };
 
-  const handleSaveAndOpenSqlServer = async () => {
-    if (!sqlForm.server.trim() || !sqlForm.database.trim()) {
-      setSqlMsg({ ok: false, text: 'Indica al menos Servidor y Base de datos.' });
+  const handleTestConnection = async () => {
+    if (!form.server.trim() || !form.database.trim()) {
+      setStatusMsg({ ok: false, text: 'Indica al menos Servidor y Base de datos.' });
+      return;
+    }
+    setTesting(true);
+    setStatusMsg(null);
+    try {
+      const res = await window.helperSql.testConnection(form);
+      if (res.ok) {
+        setStatusMsg({
+          ok: true,
+          text: `Conexión exitosa: ${res.version || `${engineMeta.fullLabel} listo`}`
+        });
+      } else {
+        setStatusMsg({ ok: false, text: res.error || 'No se pudo conectar.' });
+      }
+    } catch (err) {
+      setStatusMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleSaveAndOpen = async () => {
+    if (!form.server.trim() || !form.database.trim()) {
+      setStatusMsg({ ok: false, text: 'Indica al menos Servidor y Base de datos.' });
       return;
     }
     setBusy(true);
-    setSqlMsg(null);
+    setStatusMsg(null);
     setError(null);
     try {
+      const cleanSchema = form.engine === 'mysql' ? '' : schemaFilter.trim();
       const normalized: SqlConnectionConfig = {
-        ...sqlForm,
-        name: sqlForm.name.trim() || sqlForm.database.trim()
+        ...form,
+        name: form.name.trim() || form.database.trim()
       };
       await onSaveConnectionAndOpenSession(
         normalized,
-        sqlSchemaFilter.trim() || undefined,
-        sqlSchemaFilter.trim()
-          ? `${normalized.name} (${sqlSchemaFilter.trim()})`
-          : normalized.name
+        cleanSchema || undefined,
+        cleanSchema ? `${normalized.name} (${cleanSchema})` : normalized.name
       );
       onClose();
     } catch (err) {
-      setSqlMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+      setStatusMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusy(false);
     }
@@ -167,53 +259,12 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
     setBusy(true);
     setError(null);
     try {
+      const cleanSchema = selectedConn?.engine === 'mysql' ? undefined : savedSchemaFilter || undefined;
       await onCreateChatFromConnection(
         selectedConnId,
-        savedSchemaFilter || undefined,
+        cleanSchema,
         savedCustomTitle.trim() || undefined
       );
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handlePickFile = async () => {
-    setError(null);
-    const res = await window.helperSql.pickSqliteFile();
-    if (res.canceled || res.files.length === 0) return;
-    setBusy(true);
-    try {
-      await onAddSqliteFiles(res.files);
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handlePickFolder = async () => {
-    setError(null);
-    const res = await window.helperSql.pickSqliteFolder();
-    if (res.canceled) return;
-    setFolderPath(res.folderPath || null);
-    setFolderFiles(res.files);
-    setSelectedFolderPaths(new Set(res.files.slice(0, 5).map((f) => f.filePath)));
-    if (res.files.length === 0) {
-      setError('No se encontraron archivos .db, .sqlite o .sqlite3 en esa carpeta.');
-    }
-  };
-
-  const handleOpenFolderSelection = async () => {
-    const picked = folderFiles.filter((f) => selectedFolderPaths.has(f.filePath));
-    if (picked.length === 0) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onAddSqliteFiles(picked);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -247,35 +298,21 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
           </button>
         </div>
 
-        {/* Emergent Tabs */}
+        {/* Clean 2-Tab Navigation */}
         <div className="px-3 pt-1 bg-rail/60 border-b border-line-subtle flex gap-1 overflow-x-auto whitespace-nowrap shrink-0">
           <button
             onClick={() => {
-              setTab('sqlserver');
+              setTab('new');
               setError(null);
             }}
             className={`px-3 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              tab === 'sqlserver'
+              tab === 'new'
                 ? 'border-copper-500 text-copper-300'
                 : 'border-transparent text-ink-secondary hover:text-ink-primary'
             }`}
           >
             <Server className="w-3.5 h-3.5" />
-            SQL Server
-          </button>
-          <button
-            onClick={() => {
-              setTab('sqlite');
-              setError(null);
-            }}
-            className={`px-3 py-2 border-b-2 font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              tab === 'sqlite'
-                ? 'border-jade-500 text-jade-300'
-                : 'border-transparent text-ink-secondary hover:text-ink-primary'
-            }`}
-          >
-            <FileCode2 className="w-3.5 h-3.5" />
-            SQLite
+            Nueva conexión
           </button>
           <button
             onClick={() => {
@@ -294,104 +331,121 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {tab === 'sqlserver' && (
-            <div className="space-y-3">
-              <p className="text-ink-secondary leading-relaxed">
-                Configura tu servidor SQL Server una sola vez; quedará guardado y listo en tus sesiones
-                en modo <span className="font-mono text-jade-400">SOLO LECTURA</span>.
-              </p>
+        <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+          {tab === 'new' && (
+            <div className="space-y-3.5">
+              {/* Step 1: 3-Engine Selector */}
+              <div className="grid grid-cols-3 gap-2">
+                {ENGINE_OPTIONS.map((opt) => {
+                  const active = form.engine === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleSelectEngine(opt.id)}
+                      className={`px-2.5 py-2 rounded-md border text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-copper-500/15 border-copper-500/70 text-ink-primary'
+                          : 'bg-code border-line-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+                      }`}
+                    >
+                      <div className="font-semibold text-xs truncate">{opt.label}</div>
+                      <div className="text-[10px] font-mono text-ink-muted truncate mt-0.5">
+                        {opt.sub}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
 
+              {/* Quick Smart URI Paste Bar */}
+              <div className="p-2.5 rounded-md bg-code border border-line-subtle space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 text-ink-secondary font-medium">
+                    <Link2 className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+                    Pegar Connection String / URI (opcional)
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono text-jade-400 shrink-0">
+                    <ShieldCheck className="w-3 h-3" />
+                    Solo lectura
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={uriInput}
+                    onChange={(e) => setUriInput(e.target.value)}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData('text');
+                      if (pasted && (pasted.includes('://') || /server\s*=/i.test(pasted))) {
+                        e.preventDefault();
+                        applyUriString(pasted);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && uriInput.trim()) {
+                        e.preventDefault();
+                        applyUriString(uriInput);
+                      }
+                    }}
+                    placeholder={
+                      form.engine === 'postgres'
+                        ? 'postgresql://postgres.ref:[PASSWORD]@aws-....pooler.supabase.com:5432/postgres'
+                        : form.engine === 'mysql'
+                        ? 'mysql://usuario:clave@servidor:3306/base_datos'
+                        : 'mssql://usuario:clave@servidor:1433/VentasDB'
+                    }
+                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-canvas border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted font-mono text-[11px] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => applyUriString(uriInput)}
+                    disabled={!uriInput.trim()}
+                    className="px-2.5 py-1.5 rounded bg-elevated hover:bg-hover disabled:opacity-40 border border-line-subtle text-ink-primary font-medium cursor-pointer shrink-0 transition-colors"
+                  >
+                    Llenar
+                  </button>
+                </div>
+              </div>
+
+              {/* Essential 4 Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <label className="space-y-1">
-                  <span className="text-ink-secondary">Nombre de la sesión</span>
+                  <span className="text-ink-secondary">Servidor / Host *</span>
                   <input
-                    value={sqlForm.name}
-                    onChange={(e) => setSqlForm({ ...sqlForm, name: e.target.value })}
-                    placeholder="Ej. Producción Ventas"
-                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted focus:outline-none"
+                    value={form.server}
+                    onChange={(e) => setForm({ ...form, server: e.target.value })}
+                    placeholder={engineMeta.placeholderHost}
+                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted font-mono focus:outline-none"
                   />
                 </label>
                 <label className="space-y-1">
                   <span className="text-ink-secondary">Base de datos *</span>
                   <input
-                    value={sqlForm.database}
-                    onChange={(e) => setSqlForm({ ...sqlForm, database: e.target.value })}
-                    placeholder="Ej. VentasDB"
+                    value={form.database}
+                    onChange={(e) => setForm({ ...form, database: e.target.value })}
+                    placeholder={engineMeta.placeholderDb}
                     className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted font-mono focus:outline-none"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-ink-secondary">Servidor (o HOST\INSTANCIA) *</span>
+                  <span className="text-ink-secondary">Usuario *</span>
                   <input
-                    value={sqlForm.server}
-                    onChange={(e) => setSqlForm({ ...sqlForm, server: e.target.value })}
-                    placeholder="SRV-SQL01 o 192.168.1.10"
+                    value={form.username}
+                    onChange={(e) => setForm({ ...form, username: e.target.value })}
+                    placeholder={engineMeta.placeholderUser}
                     className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted font-mono focus:outline-none"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-ink-secondary">Puerto</span>
-                  <input
-                    type="number"
-                    value={sqlForm.port}
-                    onChange={(e) =>
-                      setSqlForm({ ...sqlForm, port: Number(e.target.value) || 1433 })
-                    }
-                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-ink-secondary">Autenticación</span>
-                  <select
-                    value={sqlForm.authMode}
-                    onChange={(e) =>
-                      setSqlForm({ ...sqlForm, authMode: e.target.value as 'sql' | 'ntlm' })
-                    }
-                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary focus:outline-none"
-                  >
-                    <option value="sql">SQL Server</option>
-                    <option value="ntlm">Windows / Dominio (NTLM)</option>
-                  </select>
-                </label>
-                {sqlForm.authMode === 'ntlm' ? (
-                  <label className="space-y-1">
-                    <span className="text-ink-secondary">Dominio Windows</span>
-                    <input
-                      value={sqlForm.domain || ''}
-                      onChange={(e) => setSqlForm({ ...sqlForm, domain: e.target.value })}
-                      placeholder="EMPRESA"
-                      className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
-                    />
-                  </label>
-                ) : (
-                  <label className="space-y-1">
-                    <span className="text-ink-secondary">Esquema específico (opcional)</span>
-                    <input
-                      value={sqlSchemaFilter}
-                      onChange={(e) => setSqlSchemaFilter(e.target.value)}
-                      placeholder="Ej. dbo, ventas (vacío = todos)"
-                      className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
-                    />
-                  </label>
-                )}
-                <label className="space-y-1">
-                  <span className="text-ink-secondary">Usuario</span>
-                  <input
-                    value={sqlForm.username}
-                    onChange={(e) => setSqlForm({ ...sqlForm, username: e.target.value })}
-                    placeholder="helpersql_reader"
-                    className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-ink-secondary">Contraseña (Windows DPAPI)</span>
+                  <span className="text-ink-secondary">Contraseña (cifrada DPAPI)</span>
                   <div className="flex items-center bg-code border border-line-strong focus-within:border-copper-500 rounded-md">
                     <input
+                      ref={passwordInputRef}
                       type={showPass ? 'text' : 'password'}
-                      value={sqlForm.password || ''}
-                      onChange={(e) => setSqlForm({ ...sqlForm, password: e.target.value })}
-                      className="flex-1 px-2.5 py-1.5 bg-transparent text-ink-primary focus:outline-none min-w-0"
+                      value={form.password || ''}
+                      onChange={(e) => setForm({ ...form, password: e.target.value })}
+                      placeholder="••••••••"
+                      className="flex-1 px-2.5 py-1.5 bg-transparent text-ink-primary placeholder-ink-muted focus:outline-none min-w-0"
                     />
                     <button
                       type="button"
@@ -404,52 +458,139 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                 </label>
               </div>
 
-              <div className="flex flex-wrap gap-3">
-                <label className="inline-flex items-center gap-2 text-ink-secondary cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={sqlForm.encrypt}
-                    onChange={(e) => setSqlForm({ ...sqlForm, encrypt: e.target.checked })}
-                    className="accent-copper-500"
-                  />
-                  Cifrar TLS
-                </label>
-                <label className="inline-flex items-center gap-2 text-ink-secondary cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={sqlForm.trustServerCertificate}
-                    onChange={(e) =>
-                      setSqlForm({ ...sqlForm, trustServerCertificate: e.target.checked })
-                    }
-                    className="accent-copper-500"
-                  />
-                  Confiar en certificado interno
-                </label>
+              {/* Collapsible Advanced Options (keeps default form ultra-clean) */}
+              <div className="rounded-md border border-line-subtle bg-code/50 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="w-full px-3 py-2 flex items-center justify-between gap-2 text-ink-secondary hover:text-ink-primary hover:bg-hover/40 cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    {showAdvanced ? (
+                      <ChevronDown className="w-3.5 h-3.5 text-copper-400" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 text-ink-muted" />
+                    )}
+                    Opciones avanzadas
+                  </span>
+                  <span className="font-mono text-[10px] text-ink-muted truncate">
+                    Puerto {form.port} · {form.encrypt ? 'SSL activo' : 'Sin SSL'}
+                    {schemaFilter.trim() ? ` · [${schemaFilter.trim()}]` : ''}
+                  </span>
+                </button>
+
+                {showAdvanced && (
+                  <div className="px-3 pb-3 pt-2 border-t border-line-subtle space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <label className="space-y-1">
+                        <span className="text-ink-secondary">Nombre de la sesión (opcional)</span>
+                        <input
+                          value={form.name}
+                          onChange={(e) => setForm({ ...form, name: e.target.value })}
+                          placeholder={form.database || 'Ej. Producción'}
+                          className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted focus:outline-none"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-ink-secondary">Puerto</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={65535}
+                          value={form.port}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              port: Number(e.target.value) || getDefaultPort(form.engine)
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
+                        />
+                      </label>
+
+                      {form.engine !== 'mysql' && (
+                        <label className="space-y-1">
+                          <span className="text-ink-secondary">Esquema específico (opcional)</span>
+                          <input
+                            value={schemaFilter}
+                            onChange={(e) => setSchemaFilter(e.target.value)}
+                            placeholder={engineMeta.placeholderSchema}
+                            className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary placeholder-ink-muted font-mono focus:outline-none"
+                          />
+                        </label>
+                      )}
+
+                      {form.engine === 'sqlserver' && (
+                        <label className="space-y-1">
+                          <span className="text-ink-secondary">Autenticación</span>
+                          <select
+                            value={form.authMode}
+                            onChange={(e) =>
+                              setForm({ ...form, authMode: e.target.value as 'sql' | 'ntlm' })
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary focus:outline-none"
+                          >
+                            <option value="sql">Usuario y contraseña SQL</option>
+                            <option value="ntlm">Windows / Dominio (NTLM)</option>
+                          </select>
+                        </label>
+                      )}
+
+                      {form.engine === 'sqlserver' && form.authMode === 'ntlm' && (
+                        <label className="space-y-1 sm:col-span-2">
+                          <span className="text-ink-secondary">Dominio Windows</span>
+                          <input
+                            value={form.domain || ''}
+                            onChange={(e) => setForm({ ...form, domain: e.target.value })}
+                            placeholder="EMPRESA"
+                            className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
+                          />
+                        </label>
+                      )}
+                    </div>
+
+                    <label className="inline-flex items-center gap-2 text-ink-secondary cursor-pointer pt-0.5">
+                      <input
+                        type="checkbox"
+                        checked={form.encrypt}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            encrypt: e.target.checked,
+                            trustServerCertificate: e.target.checked
+                          })
+                        }
+                        className="accent-copper-500"
+                      />
+                      Conexión cifrada SSL / TLS (recomendado para Supabase, Azure y servidores remotos)
+                    </label>
+                  </div>
+                )}
               </div>
 
-              {sqlMsg && (
+              {statusMsg && (
                 <div
-                  className={`p-2.5 rounded-md border ${
-                    sqlMsg.ok
+                  className={`p-2.5 rounded-md border leading-relaxed break-words ${
+                    statusMsg.ok
                       ? 'bg-jade-500/10 border-jade-500/40 text-jade-300'
                       : 'bg-rose-500/10 border-rose-500/40 text-rose-300'
                   }`}
                 >
-                  {sqlMsg.text}
+                  {statusMsg.text}
                 </div>
               )}
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
-                  onClick={handleTestSqlServer}
-                  disabled={testingSql || busy}
+                  onClick={handleTestConnection}
+                  disabled={testing || busy}
                   className="px-3 py-2 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  {testingSql && <Loader2 className="w-3.5 h-3.5 animate-spin text-copper-400" />}
+                  {testing && <Loader2 className="w-3.5 h-3.5 animate-spin text-copper-400" />}
                   Probar conexión
                 </button>
                 <button
-                  onClick={handleSaveAndOpenSqlServer}
+                  onClick={handleSaveAndOpen}
                   disabled={busy}
                   className="flex-1 py-2 px-3 rounded-md bg-copper-500 hover:bg-copper-400 disabled:opacity-50 text-canvas font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
@@ -464,93 +605,23 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
             </div>
           )}
 
-          {tab === 'sqlite' && (
-            <div className="space-y-3">
-              <p className="text-ink-secondary leading-relaxed">
-                Abre uno o varios archivos SQLite en memoria (solo lectura, sin modificar tus archivos
-                locales) para crear sesiones permanentes.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  onClick={handlePickFile}
-                  disabled={busy}
-                  className="p-3.5 rounded-lg bg-code border border-line-strong hover:border-copper-500/70 text-left space-y-1 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center gap-1.5 text-copper-400 font-semibold">
-                    <FileCode2 className="w-4 h-4" />
-                    Abrir archivo SQLite
-                  </div>
-                  <div className="text-[11px] font-mono text-ink-muted">.db / .sqlite / .sqlite3</div>
-                </button>
-                <button
-                  onClick={handlePickFolder}
-                  disabled={busy}
-                  className="p-3.5 rounded-lg bg-code border border-line-strong hover:border-jade-500/70 text-left space-y-1 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center gap-1.5 text-jade-400 font-semibold">
-                    <FolderOpen className="w-4 h-4" />
-                    Abrir carpeta
-                  </div>
-                  <div className="text-[11px] text-ink-muted">Escanear varias BDs SQLite</div>
-                </button>
-              </div>
-
-              {folderFiles.length > 0 && (
-                <div className="p-3 rounded-lg bg-code border border-line-subtle space-y-2">
-                  <div className="text-ink-primary font-mono text-[11px] truncate" title={folderPath || ''}>
-                    Carpeta: {folderPath} ({folderFiles.length} encontradas)
-                  </div>
-                  <div className="max-h-36 overflow-y-auto space-y-1">
-                    {folderFiles.map((f) => {
-                      const checked = selectedFolderPaths.has(f.filePath);
-                      return (
-                        <label
-                          key={f.filePath}
-                          className="flex items-center gap-2 py-0.5 text-ink-primary cursor-pointer"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              const next = new Set(selectedFolderPaths);
-                              if (e.target.checked) next.add(f.filePath);
-                              else next.delete(f.filePath);
-                              setSelectedFolderPaths(next);
-                            }}
-                            className="accent-jade-500"
-                          />
-                          <span className="truncate font-mono">{f.name}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                  <button
-                    onClick={handleOpenFolderSelection}
-                    disabled={busy || selectedFolderPaths.size === 0}
-                    className="w-full py-2 rounded-md bg-jade-500 hover:bg-jade-400 disabled:opacity-40 text-canvas font-semibold cursor-pointer transition-colors"
-                  >
-                    Crear {selectedFolderPaths.size} sesión(es) SQLite
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
           {tab === 'saved' && (
             <div className="space-y-3">
               {connections.length === 0 ? (
                 <div className="p-5 rounded-lg bg-code border border-line-subtle text-center space-y-2">
                   <p className="text-ink-primary font-medium">Aún no tienes bases de datos guardadas.</p>
                   <p className="text-ink-secondary">
-                    Conecta tu servidor en la pestaña <strong className="text-ink-primary">SQL Server</strong> o abre un archivo en{' '}
-                    <strong className="text-ink-primary">SQLite</strong>; se guardará automáticamente para futuros usos.
+                    Configura tu servidor en{' '}
+                    <strong className="text-ink-primary">Nueva conexión</strong> (PostgreSQL /
+                    Supabase, SQL Server o MySQL) y quedará listo para abrir sesiones en 1 clic.
                   </p>
                 </div>
               ) : (
                 <>
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
                     {connections.map((c) => {
                       const selected = c.id === selectedConnId;
+                      const meta = getEngineDisplay(c.engine);
                       return (
                         <div
                           key={c.id}
@@ -565,35 +636,39 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                           }`}
                         >
                           <div className="min-w-0">
-                            <div className="font-medium truncate">
+                            <div className="flex items-center gap-1.5">
                               <span
-                                className={`inline-block w-2 h-2 rounded-full mr-1.5 ${
-                                  c.engine === 'sqlite' ? 'bg-jade-500' : 'bg-copper-500'
+                                className={`inline-block w-2 h-2 rounded-full shrink-0 ${
+                                  c.engine === 'postgres'
+                                    ? 'bg-jade-500'
+                                    : c.engine === 'mysql'
+                                    ? 'bg-copper-300'
+                                    : 'bg-copper-500'
                                 }`}
                               />
-                              {c.name}
+                              <span className="font-medium truncate">{c.name}</span>
+                              <span className="px-1 py-px rounded bg-elevated border border-line-subtle text-[9px] font-mono uppercase text-ink-secondary shrink-0">
+                                {meta.shortLabel}
+                              </span>
                             </div>
                             <div className="text-[10px] font-mono text-ink-muted truncate pl-3.5 mt-0.5">
-                              {c.engine === 'sqlite'
-                                ? c.filePath || c.database
-                                : `${c.server} · ${c.database}`}
+                              {`${c.server}:${c.port} · ${c.database}`}
                             </div>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
-                            {c.engine === 'sqlserver' && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSqlForm(c);
-                                  setSqlMsg(null);
-                                  setTab('sqlserver');
-                                }}
-                                title="Editar conexión"
-                                className="p-1 rounded text-ink-muted hover:text-copper-300 hover:bg-hover cursor-pointer transition-colors"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setForm(c);
+                                setStatusMsg(null);
+                                setShowAdvanced(false);
+                                setTab('new');
+                              }}
+                              title="Editar conexión"
+                              className="p-1 rounded text-ink-muted hover:text-copper-300 hover:bg-hover cursor-pointer transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               onClick={async (e) => {
                                 e.stopPropagation();
@@ -614,7 +689,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                     })}
                   </div>
 
-                  {selectedConn?.engine === 'sqlserver' && (
+                  {selectedConn && selectedConn.engine !== 'mysql' && (
                     <label className="block space-y-1">
                       <span className="text-ink-secondary">
                         Esquema específico (opcional — 1 sesión por esquema)
@@ -638,7 +713,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                         <input
                           value={savedSchemaFilter}
                           onChange={(e) => setSavedSchemaFilter(e.target.value)}
-                          placeholder="Ej. dbo, ventas, rrhh (vacío = todos)"
+                          placeholder={getEngineDisplay(selectedConn.engine).placeholderSchema}
                           className="w-full px-2.5 py-1.5 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
                         />
                       )}

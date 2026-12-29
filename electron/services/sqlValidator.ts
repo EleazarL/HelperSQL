@@ -16,9 +16,15 @@ export interface ValidationResult {
 
 const parser = new Parser();
 
+function resolveParserDatabase(engine: DbEngine): 'TransactSQL' | 'PostgreSQL' | 'MySQL' {
+  if (engine === 'postgres') return 'PostgreSQL';
+  if (engine === 'mysql') return 'MySQL';
+  return 'TransactSQL';
+}
+
 /**
- * Strictly enforces read-only SQL (SELECT / WITH ... SELECT only) for both
- * SQL Server (T-SQL) and SQLite using two independent layers:
+ * Strictly enforces read-only SQL (SELECT / WITH ... SELECT only) for
+ * SQL Server (T-SQL), PostgreSQL / Supabase, and MySQL / MariaDB using two layers:
  * 1. Deterministic comment/literal/identifier lexical scanner + forbidden keyword guard
  * 2. Multi-dialect AST verification (node-sql-parser)
  */
@@ -35,7 +41,7 @@ export function validateReadOnlySql(
 
   try {
     const ast = parser.astify(trimmed, {
-      database: engine === 'sqlite' ? 'SQLite' : 'TransactSQL'
+      database: resolveParserDatabase(engine)
     });
     const nodes = Array.isArray(ast) ? ast : [ast];
     if (nodes.length !== 1) {
@@ -59,8 +65,8 @@ export function validateReadOnlySql(
       }
     }
   } catch {
-    // Dialect-specific SELECT constructs (e.g. CROSS/OUTER APPLY, FOR JSON) already passed
-    // the strict single-statement lexical scanner and comprehensive forbidden-command blocklist.
+    // Dialect-specific SELECT constructs (e.g. CROSS/OUTER APPLY, JSONB operators, ILIKE)
+    // already passed the strict single-statement lexical scanner and blocklist.
   }
 
   return {

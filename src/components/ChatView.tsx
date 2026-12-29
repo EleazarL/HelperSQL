@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bookmark,
   ChevronRight,
   Database,
-  FileCode2,
-  FolderOpen,
   KeyRound,
   Loader2,
   Lock,
@@ -29,7 +28,6 @@ interface ChatViewProps {
   schema: DatabaseSchema | null;
   onOpenNewSession: (tab?: NewSessionModalTab) => void;
   onOpenAiSettings: () => void;
-  onQuickSqliteFile: () => void;
   onUpdateActiveSession: (updater: (session: ChatSession) => ChatSession) => void;
   onOpenKeyword: (kw: string) => void;
   onToggleFavorite: (title: string, sql: string) => void;
@@ -43,7 +41,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
   schema,
   onOpenNewSession,
   onOpenAiSettings,
-  onQuickSqliteFile,
   onUpdateActiveSession,
   onOpenKeyword,
   onToggleFavorite,
@@ -268,7 +265,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
           )}
           {schema && (
             <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-elevated border border-line-subtle text-ink-secondary">
-              {schema.engine === 'sqlite' ? 'SQLite' : 'SQL Server'}
+              {schema.engine === 'postgres'
+                ? 'PostgreSQL'
+                : schema.engine === 'mysql'
+                ? 'MySQL'
+                : 'SQL Server'}
             </span>
           )}
         </div>
@@ -283,32 +284,42 @@ export const ChatView: React.FC<ChatViewProps> = ({
               Inicia una sesión de trabajo con tu base de datos
             </div>
             <p className="text-ink-secondary leading-relaxed">
-              Tus sesiones quedan guardadas en HelperSQL (SQL Server o archivos/carpetas SQLite)
-              hasta que tú decidas eliminarlas. Todas las consultas se ejecutan en modo{' '}
+              Conecta servidores remotos de <strong className="text-ink-primary">PostgreSQL / Supabase</strong>,{' '}
+              <strong className="text-ink-primary">SQL Server</strong> o{' '}
+              <strong className="text-ink-primary">MySQL / MariaDB</strong>. Todas las consultas se ejecutan en modo{' '}
               <span className="text-jade-400 font-mono">SOLO LECTURA</span>.
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
-                onClick={() => onOpenNewSession('sqlserver')}
+                onClick={() => onOpenNewSession('postgres')}
                 className="px-3 py-2 rounded-md bg-copper-500 hover:bg-copper-400 text-canvas font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Server className="w-3.5 h-3.5" />
-                Conectar SQL Server
+                PostgreSQL / Supabase
               </button>
               <button
-                onClick={onQuickSqliteFile}
+                onClick={() => onOpenNewSession('sqlserver')}
                 className="px-3 py-2 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
-                <FileCode2 className="w-3.5 h-3.5 text-jade-400" />
-                Abrir archivo SQLite
+                <Server className="w-3.5 h-3.5 text-copper-400" />
+                SQL Server
               </button>
               <button
-                onClick={() => onOpenNewSession('sqlite')}
-                className="sm:col-span-2 px-3 py-2 rounded-md bg-code border border-line-subtle hover:border-copper-500/60 text-ink-secondary hover:text-ink-primary font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                onClick={() => onOpenNewSession('mysql')}
+                className="px-3 py-2 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
-                <FolderOpen className="w-3.5 h-3.5 text-jade-400" />
-                Abrir carpeta SQLite o elegir conexión guardada
+                <Server className="w-3.5 h-3.5 text-jade-400" />
+                MySQL / MariaDB
               </button>
+              {settings.connections.length > 0 && (
+                <button
+                  onClick={() => onOpenNewSession('saved')}
+                  className="sm:col-span-3 px-3 py-2 rounded-md bg-code border border-line-subtle hover:border-copper-500/60 text-ink-secondary hover:text-ink-primary font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Bookmark className="w-3.5 h-3.5 text-copper-400" />
+                  Abrir conexión guardada ({settings.connections.length})
+                </button>
+              )}
             </div>
           </div>
         )}

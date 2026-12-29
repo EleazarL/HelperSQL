@@ -8,14 +8,16 @@ import {
   SqlConnectionConfig,
   TableMeta
 } from './types';
-import { SqliteConnectionHandle } from './sqliteService';
+import { MysqlConnectionHandle } from './mysqlService';
+import { PostgresConnectionHandle } from './postgresService';
 import { validateReadOnlySql } from './sqlValidator';
 
 interface ActiveConnectionEntry {
   config: SqlConnectionConfig;
   schema: DatabaseSchema;
   mssqlPool?: sql.ConnectionPool;
-  sqliteHandle?: SqliteConnectionHandle;
+  pgHandle?: PostgresConnectionHandle;
+  mysqlHandle?: MysqlConnectionHandle;
 }
 
 export class DatabaseManager {
@@ -87,18 +89,11 @@ export class DatabaseManager {
   }
 
   async testConnection(cfg: SqlConnectionConfig): Promise<{ ok: boolean; version?: string; error?: string }> {
-    if (cfg.engine === 'sqlite') {
-      try {
-        const handle = await SqliteConnectionHandle.open(cfg);
-        const schema = handle.introspectSchema();
-        handle.close();
-        return {
-          ok: true,
-          version: `SQLite (${schema.database} · ${schema.tables.length} tabla(s))`
-        };
-      } catch (err) {
-        return { ok: false, error: formatSqlError(err) };
-      }
+    if (cfg.engine === 'postgres') {
+      return PostgresConnectionHandle.testConnection(cfg);
+    }
+    if (cfg.engine === 'mysql') {
+      return MysqlConnectionHandle.testConnection(cfg);
     }
 
     let tempPool: sql.ConnectionPool | null = null;
@@ -121,14 +116,26 @@ export class DatabaseManager {
   async connect(cfg: SqlConnectionConfig, timeoutSec = 30): Promise<DatabaseSchema> {
     await this.disconnect(cfg.id);
 
-    if (cfg.engine === 'sqlite') {
-      const sqliteHandle = await SqliteConnectionHandle.open(cfg);
+    if (cfg.engine === 'postgres') {
+      const pgHandle = await PostgresConnectionHandle.connect(cfg, timeoutSec);
       try {
-        const schema = sqliteHandle.introspectSchema();
-        this.connections.set(cfg.id, { config: cfg, schema, sqliteHandle });
+        const schema = await pgHandle.introspectSchema();
+        this.connections.set(cfg.id, { config: cfg, schema, pgHandle });
         return schema;
       } catch (err) {
-        sqliteHandle.close();
+        await pgHandle.close();
+        throw err;
+      }
+    }
+
+    if (cfg.engine === 'mysql') {
+      const mysqlHandle = await MysqlConnectionHandle.connect(cfg, timeoutSec);
+      try {
+        const schema = await mysqlHandle.introspectSchema();
+        this.connections.set(cfg.id, { config: cfg, schema, mysqlHandle });
+        return schema;
+      } catch (err) {
+        await mysqlHandle.close();
         throw err;
       }
     }
@@ -151,7 +158,8 @@ export class DatabaseManager {
       const entry = this.connections.get(connectionId);
       if (entry) {
         if (entry.mssqlPool) await entry.mssqlPool.close().catch(() => {});
-        if (entry.sqliteHandle) entry.sqliteHandle.close();
+        if (entry.pgHandle) await entry.pgHandle.close();
+        if (entry.mysqlHandle) await entry.mysqlHandle.close();
         this.connections.delete(connectionId);
       }
       return;
@@ -176,8 +184,16 @@ export class DatabaseManager {
       throw new Error('Conexión no activa. Conecta primero esta base de datos.');
     }
 
-    if (existing.config.engine === 'sqlite') {
-      return this.connect(existing.config, timeoutSec);
+    if (existing.config.engine === 'postgres' && existing.pgHandle) {
+      const schema = await existing.pgHandle.introspectSchema();
+      existing.schema = schema;
+      return schema;
+    }
+
+    if (existing.config.engine === 'mysql' && existing.mysqlHandle) {
+      const schema = await existing.mysqlHandle.introspectSchema();
+      existing.schema = schema;
+      return schema;
     }
 
     await this.ensurePoolConnected(existing.mssqlPool!);
@@ -371,8 +387,11 @@ export class DatabaseManager {
       throw new Error('No hay conexión activa para este chat. Conecta la base de datos primero.');
     }
 
-    if (entry.config.engine === 'sqlite' && entry.sqliteHandle) {
-      return entry.sqliteHandle.executeReadOnlyQuery(rawSql, maxRows);
+    if (entry.config.engine === 'postgres' && entry.pgHandle) {
+      return entry.pgHandle.executeReadOnlyQuery(rawSql, maxRows);
+    }
+    if (entry.config.engine === 'mysql' && entry.mysqlHandle) {
+      return entry.mysqlHandle.executeReadOnlyQuery(rawSql, maxRows);
     }
 
     const validation = validateReadOnlySql(rawSql, 'sqlserver');
@@ -447,8 +466,11 @@ export class DatabaseManager {
   async getObjectDefinition(connectionId: string, objectName: string): Promise<string | null> {
     const entry = this.connections.get(connectionId);
     if (!entry) throw new Error('Conexión no activa.');
-    if (entry.config.engine === 'sqlite' && entry.sqliteHandle) {
-      return entry.sqliteHandle.getViewDefinition(objectName);
+    if (entry.config.engine === 'postgres' && entry.pgHandle) {
+      return entry.pgHandle.getObjectDefinition(objectName);
+    }
+    if (entry.config.engine === 'mysql' && entry.mysqlHandle) {
+      return entry.mysqlHandle.getObjectDefinition(objectName);
     }
     const pool = entry.mssqlPool!;
     await this.ensurePoolConnected(pool);
@@ -466,13 +488,19 @@ export class DatabaseManager {
     const entry = this.connections.get(connectionId);
     if (!entry) throw new Error('Conexión no activa.');
 
-    if (entry.config.engine === 'sqlite') {
+    if (entry.config.engine !== 'sqlserver') {
       if (plugin === 'espacio') {
         const rows = entry.schema.tables
-          .map((t) => ({ Tabla: t.name, Columnas: t.columns.length, Filas: t.rowCount, Indices: t.indexes.length }))
+          .map((t) => ({
+            Tabla: t.fullName,
+            Columnas: t.columns.length,
+            Filas: t.rowCount,
+            TamanoMB: t.sizeMB,
+            Indices: t.indexes.length
+          }))
           .sort((a, b) => b.Filas - a.Filas);
         return {
-          columns: ['Tabla', 'Columnas', 'Filas', 'Indices'],
+          columns: ['Tabla', 'Columnas', 'Filas', 'TamanoMB', 'Indices'],
           rows,
           rowCount: rows.length,
           truncated: false,
@@ -481,7 +509,7 @@ export class DatabaseManager {
       }
       if (plugin === 'indices') {
         const rows = entry.schema.tables.flatMap((t) =>
-          t.indexes.map((idx) => ({ Tabla: t.name, Indice: idx }))
+          t.indexes.map((idx) => ({ Tabla: t.fullName, Indice: idx }))
         );
         return {
           columns: ['Tabla', 'Indice'],
@@ -491,7 +519,10 @@ export class DatabaseManager {
           elapsedMs: 2
         };
       }
-      throw new Error(`El plugin /${plugin} es exclusivo de Microsoft SQL Server (esta conexión es SQLite).`);
+      const engineName = entry.config.engine === 'postgres' ? 'PostgreSQL' : 'MySQL';
+      throw new Error(
+        `El plugin /${plugin} está en preparación para ${engineName} (actualmente disponible en SQL Server).`
+      );
     }
 
     const queries: Record<typeof plugin, string> = {

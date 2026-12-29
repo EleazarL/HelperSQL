@@ -86,13 +86,25 @@ export const SessionBar: React.FC<SessionBarProps> = ({
 
               {sessions.length === 0 ? (
                 <div className="p-4 text-center text-ink-secondary">
-                  Aún no tienes sesiones. Crea una nueva para conectar SQL Server o SQLite.
+                  Aún no tienes sesiones. Conecta PostgreSQL / Supabase, SQL Server o MySQL.
                 </div>
               ) : (
                 <div className="max-h-64 overflow-y-auto divide-y divide-line-subtle/70">
                   {sessions.map((s) => {
                     const conn = connections.find((c) => c.id === s.connectionId);
-                    const isSqlite = conn?.engine === 'sqlite';
+                    const engine = conn?.engine || 'sqlserver';
+                    const engineLabel =
+                      engine === 'postgres'
+                        ? 'PostgreSQL'
+                        : engine === 'mysql'
+                        ? 'MySQL'
+                        : 'SQL Server';
+                    const dotColor =
+                      engine === 'postgres'
+                        ? 'bg-jade-500'
+                        : engine === 'mysql'
+                        ? 'bg-copper-300'
+                        : 'bg-copper-500';
                     const isActive = s.id === activeSessionId;
                     const isOpen = s.isOpen !== false;
                     const confirming = confirmDeleteId === s.id;
@@ -113,11 +125,7 @@ export const SessionBar: React.FC<SessionBarProps> = ({
                           className="flex-1 min-w-0 text-left cursor-pointer"
                         >
                           <div className="flex items-center gap-1.5">
-                            <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
-                                isSqlite ? 'bg-jade-500' : 'bg-copper-500'
-                              }`}
-                            />
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
                             <span className="font-medium text-ink-primary truncate">{s.title}</span>
                             {!isOpen && (
                               <span className="text-[10px] font-mono px-1 rounded bg-elevated border border-line-subtle text-copper-300 shrink-0">
@@ -126,7 +134,7 @@ export const SessionBar: React.FC<SessionBarProps> = ({
                             )}
                           </div>
                           <div className="text-[10px] font-mono text-ink-muted truncate mt-0.5 pl-3.5">
-                            {isSqlite ? 'SQLite' : 'SQL Server'}
+                            {engineLabel}
                             {s.schemaFilter ? ` · [${s.schemaFilter}]` : ''}
                             {` · ${s.messages.length} msg`}
                           </div>
@@ -178,7 +186,13 @@ export const SessionBar: React.FC<SessionBarProps> = ({
         {openSessions.map((s) => {
           const isActive = s.id === activeSessionId;
           const conn = connections.find((x) => x.id === s.connectionId);
-          const isSqlite = conn?.engine === 'sqlite';
+          const engine = conn?.engine || 'sqlserver';
+          const dotColor =
+            engine === 'postgres'
+              ? 'bg-jade-500'
+              : engine === 'mysql'
+              ? 'bg-copper-300'
+              : 'bg-copper-500';
           return (
             <div
               key={s.id}
@@ -190,11 +204,7 @@ export const SessionBar: React.FC<SessionBarProps> = ({
                   : 'bg-panel border-t-transparent text-ink-secondary hover:bg-elevated/70 hover:text-ink-primary'
               }`}
             >
-              <span
-                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                  isSqlite ? 'bg-jade-500' : 'bg-copper-500'
-                }`}
-              />
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />
               <span className="truncate font-mono text-[11px]">{s.title}</span>
               {s.schemaFilter && (
                 <span className="text-[10px] font-mono px-1 rounded bg-elevated border border-line-subtle text-ink-secondary shrink-0">
@@ -231,7 +241,7 @@ export const SessionBar: React.FC<SessionBarProps> = ({
       {/* Add Session Action */}
       <button
         onClick={onOpenNewSession}
-        title="Nueva sesión (SQL Server, esquema o SQLite)"
+        title="Nueva sesión (PostgreSQL / Supabase, SQL Server o MySQL)"
         className="inline-flex items-center gap-1 px-2.5 border-l border-line-subtle bg-panel hover:bg-elevated text-ink-secondary hover:text-copper-300 text-[11px] font-medium cursor-pointer shrink-0 transition-colors"
       >
         <Plus className="w-3.5 h-3.5" />

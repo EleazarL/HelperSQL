@@ -122,7 +122,7 @@ export function serializeSchemaForPrompt(
   const tokens = tokenizeUserText(userText);
 
   const tableLines = tables.map((t) => {
-    const label = schema.engine === 'sqlite' ? t.name : t.fullName;
+    const label = schema.engine === 'mysql' ? t.name : t.fullName;
 
     // Prioritize PKs, FKs, and user-matched columns to protect token usage on wide 200-column ERP tables
     let selectedCols = t.columns;
@@ -163,7 +163,12 @@ export function serializeSchemaForPrompt(
     .filter((fk) => included.has(fk.fromFullName) && included.has(fk.toFullName))
     .map((fk) => `- ${fk.fromFullName}.${fk.fromColumn} -> ${fk.toFullName}.${fk.toColumn}`);
 
-  const motor = schema.engine === 'sqlite' ? 'SQLite' : 'Microsoft SQL Server (T-SQL)';
+  const motor =
+    schema.engine === 'postgres'
+      ? 'PostgreSQL (Supabase / Postgres)'
+      : schema.engine === 'mysql'
+      ? 'MySQL / MariaDB'
+      : 'Microsoft SQL Server (T-SQL)';
   const scopeNote = schemaFilter ? ` | Esquema enfocado: ${schemaFilter}` : '';
 
   return [
@@ -334,15 +339,17 @@ export async function askSqlAssistant(
   const safeUserMsg = (userMessage || '').slice(0, MAX_USER_MESSAGE_CHARS);
   const schemaContext = serializeSchemaForPrompt(schema, safeUserMsg, schemaFilter);
   const dialectRule =
-    schema.engine === 'sqlite'
-      ? 'Genera SQL válido para SQLite (usa LIMIT 100 al final en SELECT cuando no haya agregación ni límite explícito; NO uses TOP ni dbo.).'
+    schema.engine === 'postgres'
+      ? 'Genera SQL válido para PostgreSQL / Supabase (usa LIMIT 100 al final en SELECT cuando no haya agregación ni límite explícito; usa comillas dobles solo si hay mayúsculas/espacios y califica tablas con su esquema como public.tabla; NO uses TOP ni corchetes []).'
+      : schema.engine === 'mysql'
+      ? 'Genera SQL válido para MySQL / MariaDB (usa LIMIT 100 al final en SELECT cuando no haya agregación ni límite explícito; usa backticks `tabla` si hace falta; NO uses TOP ni dbo.).'
       : 'Genera T-SQL válido para Microsoft SQL Server (incluye TOP 100 en SELECT cuando no haya agregación ni TOP explícito, usa alias claros y nombres con esquema como dbo.Tabla).';
 
   const systemPrompt = `Eres HelperSQL, un asistente experto en bases de datos SQL para un gestor de sistemas.
 Reglas estrictas:
 1. EJECUCIÓN 100% SOLO LECTURA EN HELPERSQL:
    - Para cualquier consulta de análisis o búsqueda de datos, genera EXCLUSIVAMENTE sentencias SELECT (o WITH ... SELECT) de solo lectura.
-   - EXCEPCIÓN DE REFERENCIA (SOLO COPIAR): ÚNICAMENTE cuando el usuario pregunte explícitamente CÓMO insertar, actualizar, eliminar o crear registros/objetos (ej. "¿cómo hago un INSERT...?", "dame el script para borrar/actualizar..."), SÍ puedes proporcionarle el script SQL de referencia adaptado a sus tablas y columnas reales (incluyendo buenas prácticas como WHERE específico o transacción de seguridad), pero DEBES aclararle en "message" que HelperSQL bloquea su ejecución directa y que el script es únicamente para copiarlo y ejecutarlo manualmente en su propia consola / SSMS.
+   - EXCEPCIÓN DE REFERENCIA (SOLO COPIAR): ÚNICAMENTE cuando el usuario pregunte explícitamente CÓMO insertar, actualizar, eliminar o crear registros/objetos (ej. "¿cómo hago un INSERT...?", "dame el script para borrar/actualizar..."), SÍ puedes proporcionarle el script SQL de referencia adaptado a sus tablas y columnas reales (incluyendo buenas prácticas como WHERE específico o transacción de seguridad), pero DEBES aclararle en "message" que HelperSQL bloquea su ejecución directa y que el script es únicamente para copiarlo y ejecutarlo manualmente en su propia consola / SSMS / SQL Editor.
 2. Usa ÚNICAMENTE tablas y columnas que existan exactamente en el esquema proporcionado. Nunca inventes nombres.
 3. Si la petición es ambigua y hay 2 o más tablas candidatas, pon "needsClarification": true, lista las tablas reales en "candidateTables" y pregunta brevemente cuál usar.
 4. ${dialectRule}
@@ -393,7 +400,7 @@ export async function explainSqlWithAi(
   objectName?: string
 ): Promise<string> {
   const safeSql = (sqlText || '').slice(0, MAX_USER_MESSAGE_CHARS);
-  const systemPrompt = `Eres un tutor de SQL (T-SQL y SQLite). Explica el código SQL en español claro para nivel "${skillLevel}".
+  const systemPrompt = `Eres un tutor de SQL (T-SQL, PostgreSQL y MySQL). Explica el código SQL en español claro para nivel "${skillLevel}".
 Organiza la explicación en:
 1. Qué hace en una frase.
 2. Desglose paso a paso por cláusula.
@@ -416,7 +423,12 @@ export async function fixSqlErrorWithAi(
   const safeSql = (failedSql || '').slice(0, MAX_USER_MESSAGE_CHARS);
   const safeErr = (sqlError || '').slice(0, 1500);
   const schemaContext = serializeSchemaForPrompt(schema, `${safeSql} ${safeErr}`, schemaFilter);
-  const dialect = schema.engine === 'sqlite' ? 'SQLite' : 'Microsoft SQL Server (T-SQL)';
+  const dialect =
+    schema.engine === 'postgres'
+      ? 'PostgreSQL / Supabase'
+      : schema.engine === 'mysql'
+      ? 'MySQL / MariaDB'
+      : 'Microsoft SQL Server (T-SQL)';
   const systemPrompt = `Eres un experto en ${dialect}. Corrige la consulta de SOLO LECTURA (SELECT) que falló basándote en el error exacto y el esquema real. Jamás devuelvas sentencias de escritura aquí.
 Responde en JSON estricto:
 {

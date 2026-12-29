@@ -117,7 +117,7 @@ export const SchemaView: React.FC<SchemaViewProps> = ({
   };
 
   const displayName = (fullName: string, name: string) =>
-    schema.engine === 'sqlite' ? name : fullName;
+    schema.engine === 'mysql' ? name : fullName;
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3 text-xs bg-canvas">

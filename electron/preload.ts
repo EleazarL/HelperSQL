@@ -17,14 +17,12 @@ const api = {
     ipcRenderer.invoke('settings:toggleFavoriteRecipe', recipeKey),
   markKeywordLearned: (keyword: string) => ipcRenderer.invoke('settings:learnKeyword', keyword),
 
-  // Multi-DB Connections (SQL Server + SQLite)
+  // Multi-DB Connections (SQL Server + PostgreSQL/Supabase + MySQL)
   testConnection: (cfg: SqlConnectionConfig) => ipcRenderer.invoke('sql:test', cfg),
   connect: (connectionId: string) => ipcRenderer.invoke('sql:connect', connectionId),
   disconnect: (connectionId?: string) => ipcRenderer.invoke('sql:disconnect', connectionId),
   reloadSchema: (connectionId: string) => ipcRenderer.invoke('sql:reloadSchema', connectionId),
   getSchema: (connectionId: string) => ipcRenderer.invoke('sql:getSchema', connectionId),
-  pickSqliteFile: () => ipcRenderer.invoke('sqlite:pickFile'),
-  pickSqliteFolder: () => ipcRenderer.invoke('sqlite:pickFolder'),
 
   // Query & plugins per connectionId
   executeQuery: (connectionId: string, sqlText: string) =>
