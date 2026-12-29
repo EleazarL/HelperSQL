@@ -193,6 +193,12 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteConnection = async (connectionId: string) => {
+    await window.helperSql.disconnect(connectionId).catch(() => {});
+    setSchemasByConn((prev) => {
+      const copy = { ...prev };
+      delete copy[connectionId];
+      return copy;
+    });
     const nextConns = settings.connections.filter((c) => c.id !== connectionId);
     await persistSettings({
       ...settings,

@@ -31,11 +31,13 @@ export class DatabaseManager {
       instanceName = parts[1];
     }
 
+    const clampedTimeoutSec = Math.max(5, Math.min(120, Number(timeoutSec) || 30));
+
     const base: sql.config = {
       server: serverHost,
       database: cfg.database.trim(),
       connectionTimeout: 15000,
-      requestTimeout: Math.max(5, timeoutSec) * 1000,
+      requestTimeout: clampedTimeoutSec * 1000,
       pool: {
         max: 4,
         min: 0,
@@ -50,7 +52,10 @@ export class DatabaseManager {
     };
 
     if (!instanceName && cfg.port) {
-      base.port = Number(cfg.port);
+      const portNum = Number(cfg.port);
+      if (Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535) {
+        base.port = portNum;
+      }
     }
 
     if (cfg.authMode === 'ntlm') {
@@ -68,6 +73,17 @@ export class DatabaseManager {
     }
 
     return base;
+  }
+
+  private attachPoolErrorGuard(pool: sql.ConnectionPool): void {
+    // Prevent Node EventEmitter unhandled 'error' crash when an idle VPN/TCP socket drops
+    pool.on('error', () => {});
+  }
+
+  private async ensurePoolConnected(pool: sql.ConnectionPool): Promise<void> {
+    if (!pool.connected && !pool.connecting) {
+      await pool.connect();
+    }
   }
 
   async testConnection(cfg: SqlConnectionConfig): Promise<{ ok: boolean; version?: string; error?: string }> {
@@ -88,6 +104,7 @@ export class DatabaseManager {
     let tempPool: sql.ConnectionPool | null = null;
     try {
       tempPool = new sql.ConnectionPool(this.buildMssqlConfig(cfg, 15));
+      this.attachPoolErrorGuard(tempPool);
       await tempPool.connect();
       const res = await tempPool.request().query('SELECT @@VERSION AS version, DB_NAME() AS dbName');
       const versionLine = String(res.recordset?.[0]?.version || '').split('\n')[0];
@@ -106,16 +123,27 @@ export class DatabaseManager {
 
     if (cfg.engine === 'sqlite') {
       const sqliteHandle = await SqliteConnectionHandle.open(cfg);
-      const schema = sqliteHandle.introspectSchema();
-      this.connections.set(cfg.id, { config: cfg, schema, sqliteHandle });
-      return schema;
+      try {
+        const schema = sqliteHandle.introspectSchema();
+        this.connections.set(cfg.id, { config: cfg, schema, sqliteHandle });
+        return schema;
+      } catch (err) {
+        sqliteHandle.close();
+        throw err;
+      }
     }
 
     const mssqlPool = new sql.ConnectionPool(this.buildMssqlConfig(cfg, timeoutSec));
-    await mssqlPool.connect();
-    const schema = await this.introspectSqlServer(mssqlPool, cfg);
-    this.connections.set(cfg.id, { config: cfg, schema, mssqlPool });
-    return schema;
+    this.attachPoolErrorGuard(mssqlPool);
+    try {
+      await mssqlPool.connect();
+      const schema = await this.introspectSqlServer(mssqlPool, cfg);
+      this.connections.set(cfg.id, { config: cfg, schema, mssqlPool });
+      return schema;
+    } catch (err) {
+      await mssqlPool.close().catch(() => {});
+      throw new Error(formatSqlError(err));
+    }
   }
 
   async disconnect(connectionId?: string): Promise<void> {
@@ -152,6 +180,7 @@ export class DatabaseManager {
       return this.connect(existing.config, timeoutSec);
     }
 
+    await this.ensurePoolConnected(existing.mssqlPool!);
     const schema = await this.introspectSqlServer(existing.mssqlPool!, existing.config);
     existing.schema = schema;
     return schema;
@@ -352,6 +381,7 @@ export class DatabaseManager {
     }
 
     const pool = entry.mssqlPool!;
+    await this.ensurePoolConnected(pool);
     const start = Date.now();
     const safeLimit = Math.max(1, Math.min(2000, maxRows));
 
@@ -420,7 +450,9 @@ export class DatabaseManager {
     if (entry.config.engine === 'sqlite' && entry.sqliteHandle) {
       return entry.sqliteHandle.getViewDefinition(objectName);
     }
-    const req = entry.mssqlPool!.request();
+    const pool = entry.mssqlPool!;
+    await this.ensurePoolConnected(pool);
+    const req = pool.request();
     req.input('obj', sql.NVarChar(260), objectName.trim());
     const res = await req.query('SELECT OBJECT_DEFINITION(OBJECT_ID(@obj)) AS def');
     const def = res.recordset?.[0]?.def;

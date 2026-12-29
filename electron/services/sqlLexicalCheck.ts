@@ -1,0 +1,292 @@
+export interface LexicalValidationResult {
+  allowed: boolean;
+  reason?: string;
+  sanitizedSql?: string;
+}
+
+const FORBIDDEN_PATTERNS = [
+  'INSERT',
+  'UPDATE',
+  'DELETE',
+  'MERGE',
+  'REPLACE\\s+INTO',
+  'DROP',
+  'TRUNCATE',
+  'ALTER',
+  'CREATE',
+  'RENAME',
+  'EXEC',
+  'EXECUTE',
+  'SP_EXECUTESQL',
+  'SP_OA[A-Z0-9_]*',
+  'XP_[A-Z0-9_]*',
+  'GRANT',
+  'REVOKE',
+  'DENY',
+  'BACKUP',
+  'RESTORE',
+  'SHUTDOWN',
+  'KILL',
+  'DBCC',
+  'BULK',
+  'OPENROWSET',
+  'OPENDATASOURCE',
+  'OPENQUERY',
+  'OPEN\\s+(?:MASTER|SYMMETRIC|ASYMMETRIC)',
+  'RECONFIGURE',
+  'WAITFOR',
+  'INTO',
+  'WRITETEXT',
+  'UPDATETEXT',
+  'READTEXT',
+  'SETUSER',
+  'EXECUTE\\s+AS',
+  'REVERT',
+  'PRAGMA',
+  'ATTACH',
+  'DETACH',
+  'VACUUM',
+  'REINDEX',
+  'LOAD_EXTENSION',
+  'DISABLE\\s+TRIGGER',
+  'ENABLE\\s+TRIGGER',
+  'CHECKPOINT',
+  'USE',
+  'DECLARE',
+  'SET',
+  'CURSOR',
+  'FETCH\\s+(?:(?:NEXT|PRIOR|FIRST|LAST)\\s+)?FROM',
+  'DEALLOCATE',
+  'WHILE',
+  'GOTO',
+  'RAISERROR',
+  'THROW',
+  'SEND\\s+ON\\s+CONVERSATION',
+  'BEGIN\\s+(?:DISTRIBUTED\\s+)?TRAN(?:SACTION)?',
+  'SAVE\\s+TRAN(?:SACTION)?',
+  'SAVEPOINT',
+  'COMMIT',
+  'ROLLBACK'
+];
+
+const FORBIDDEN_REGEX = new RegExp(`\\b(${FORBIDDEN_PATTERNS.join('|')})\\b`, 'i');
+const GO_BATCH_REGEX = /^\s*GO(?:\s+\d+)?\s*$/im;
+
+export interface StripResult {
+  text: string;
+  unclosedComment: boolean;
+  unclosedString: boolean;
+  unclosedIdentifier: boolean;
+}
+
+/**
+ * Strips SQL comments (-- and nested /* ... *\/), single-quoted string literals ('...'),
+ * bracketed T-SQL identifiers ([...]), and double-quoted identifiers ("..."),
+ * replacing literals with '' and delimited identifiers with __ident__ so keywords
+ * inside data/column names do not cause false positives and hidden comments cannot mask commands.
+ */
+export function inspectAndStripSql(sql: string): StripResult {
+  let out = '';
+  let i = 0;
+  const len = sql.length;
+  let unclosedComment = false;
+  let unclosedString = false;
+  let unclosedIdentifier = false;
+
+  while (i < len) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+
+    // Single-line comment: -- ...
+    if (ch === '-' && next === '-') {
+      i += 2;
+      while (i < len && sql[i] !== '\n') i++;
+      out += ' ';
+      continue;
+    }
+
+    // Nested block comment: /* ... */
+    if (ch === '/' && next === '*') {
+      let depth = 1;
+      i += 2;
+      while (i < len && depth > 0) {
+        if (sql[i] === '/' && sql[i + 1] === '*') {
+          depth++;
+          i += 2;
+        } else if (sql[i] === '*' && sql[i + 1] === '/') {
+          depth--;
+          i += 2;
+        } else {
+          i++;
+        }
+      }
+      if (depth > 0) unclosedComment = true;
+      out += ' ';
+      continue;
+    }
+
+    // Single-quoted string literal (handles N'...' too since N stays before '')
+    if (ch === "'") {
+      i++;
+      let closed = false;
+      while (i < len) {
+        if (sql[i] === "'" && sql[i + 1] === "'") {
+          i += 2;
+        } else if (sql[i] === "'") {
+          i++;
+          closed = true;
+          break;
+        } else {
+          i++;
+        }
+      }
+      if (!closed) unclosedString = true;
+      out += " '' ";
+      continue;
+    }
+
+    // Bracketed T-SQL identifier: [ column ] (with ]] escape)
+    if (ch === '[') {
+      i++;
+      let closed = false;
+      while (i < len) {
+        if (sql[i] === ']' && sql[i + 1] === ']') {
+          i += 2;
+        } else if (sql[i] === ']') {
+          i++;
+          closed = true;
+          break;
+        } else {
+          i++;
+        }
+      }
+      if (!closed) unclosedIdentifier = true;
+      out += ' __ident__ ';
+      continue;
+    }
+
+    // Double-quoted identifier: "column" (with "" escape)
+    if (ch === '"') {
+      i++;
+      let closed = false;
+      while (i < len) {
+        if (sql[i] === '"' && sql[i + 1] === '"') {
+          i += 2;
+        } else if (sql[i] === '"') {
+          i++;
+          closed = true;
+          break;
+        } else {
+          i++;
+        }
+      }
+      if (!closed) unclosedIdentifier = true;
+      out += ' __ident__ ';
+      continue;
+    }
+
+    out += ch;
+    i++;
+  }
+
+  return { text: out, unclosedComment, unclosedString, unclosedIdentifier };
+}
+
+export function stripCommentsAndStrings(sql: string): string {
+  return inspectAndStripSql(sql).text;
+}
+
+/**
+ * Pure zero-dependency lexical read-only validator usable in both Electron main
+ * process and React renderer (to detect copy-only write scripts vs executable SELECTs).
+ */
+export function checkReadOnlySqlLexical(rawSql: string): LexicalValidationResult {
+  const trimmed = (rawSql || '').trim();
+  if (!trimmed) {
+    return { allowed: false, reason: 'La consulta SQL está vacía.' };
+  }
+
+  const inspected = inspectAndStripSql(trimmed);
+  if (inspected.unclosedComment) {
+    return {
+      allowed: false,
+      reason: 'Modo solo lectura estricto: comentario de bloque "/*" sin cerrar.'
+    };
+  }
+  if (inspected.unclosedString) {
+    return {
+      allowed: false,
+      reason: 'Modo solo lectura estricto: cadena de texto con comilla simple sin cerrar.'
+    };
+  }
+  if (inspected.unclosedIdentifier) {
+    return {
+      allowed: false,
+      reason: 'Modo solo lectura estricto: identificador entre corchetes o comillas dobles sin cerrar.'
+    };
+  }
+
+  const stripped = inspected.text.trim();
+  if (!stripped) {
+    return { allowed: false, reason: 'La consulta solo contiene comentarios.' };
+  }
+
+  if (GO_BATCH_REGEX.test(stripped)) {
+    return {
+      allowed: false,
+      reason: 'Modo solo lectura estricto: no se permiten múltiples lotes separados por "GO".'
+    };
+  }
+
+  const withoutTrailingSemicolons = stripped.replace(/;+\s*$/, '');
+  if (withoutTrailingSemicolons.includes(';')) {
+    return {
+      allowed: false,
+      reason:
+        'Solo se permite una instrucción SELECT por ejecución (se detectaron múltiples sentencias separadas por ";").'
+    };
+  }
+
+  if (!/^(SELECT|WITH)\b/i.test(withoutTrailingSemicolons)) {
+    const firstWord = withoutTrailingSemicolons.split(/\s+/)[0]?.toUpperCase() || 'DESCONOCIDO';
+    return {
+      allowed: false,
+      reason: `Modo solo lectura estricto: la sentencia "${firstWord}" está bloqueada. Solo se permiten consultas SELECT.`
+    };
+  }
+
+  if (/^WITH\b/i.test(withoutTrailingSemicolons) && !/\bSELECT\b/i.test(withoutTrailingSemicolons)) {
+    return {
+      allowed: false,
+      reason: 'Una consulta CTE (WITH) debe finalizar con una sentencia SELECT.'
+    };
+  }
+
+  const forbiddenMatch = withoutTrailingSemicolons.match(FORBIDDEN_REGEX);
+  if (forbiddenMatch) {
+    const detected = forbiddenMatch[0].replace(/\s+/g, ' ').toUpperCase();
+    return {
+      allowed: false,
+      reason: `Modo solo lectura estricto: operación o palabra clave bloqueada detectada ("${detected}").`
+    };
+  }
+
+  return {
+    allowed: true,
+    sanitizedSql: trimmed
+  };
+}
+
+/**
+ * Protects exported CSV cells against spreadsheet formula injection (=, +, -, @)
+ * while preserving genuine numeric values (including negative numbers like -42.5).
+ */
+export function sanitizeCsvCell(val: unknown): string {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  const str = String(val);
+  if (/^[=+@\t\r]/.test(str) || (/^-/.test(str) && !/^-\d+(?:\.\d+)?$/.test(str.trim()))) {
+    return `'${str}`;
+  }
+  return str;
+}

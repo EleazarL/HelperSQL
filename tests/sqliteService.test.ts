@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -7,7 +8,7 @@ import { scanFolderForSqliteFiles, SqliteConnectionHandle } from '../electron/se
 import { validateReadOnlySql } from '../electron/services/sqlValidator';
 
 describe('SqliteConnectionHandle (SQLite real en solo lectura)', () => {
-  it('abre un archivo .sqlite real, lee esquema/FKs y ejecuta SELECT seguro', async () => {
+  it('abre un archivo .sqlite real, lee esquema/FKs, ejecuta SELECT seguro y deja el archivo intacto en disco', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'helpersql-test-'));
     const dbPath = path.join(tmpDir, 'ventas_demo.sqlite');
 
@@ -26,6 +27,8 @@ describe('SqliteConnectionHandle (SQLite real en solo lectura)', () => {
     `);
     fs.writeFileSync(dbPath, Buffer.from(rawDb.export()));
     rawDb.close();
+
+    const hashBefore = crypto.createHash('sha256').update(fs.readFileSync(dbPath)).digest('hex');
 
     // Verify folder scanner finds the sqlite file
     const scanned = scanFolderForSqliteFiles(tmpDir);
@@ -64,8 +67,38 @@ describe('SqliteConnectionHandle (SQLite real en solo lectura)', () => {
     expect(validateReadOnlySql('PRAGMA user_version = 1;', 'sqlite').allowed).toBe(false);
     expect(validateReadOnlySql('VACUUM;', 'sqlite').allowed).toBe(false);
     expect(() => handle.executeReadOnlyQuery('DELETE FROM Productos;', 50)).toThrow();
+    expect(() => handle.executeReadOnlyQuery("INSERT INTO Categorias VALUES (2, 'X');", 50)).toThrow();
 
     handle.close();
+
+    // Physical file on disk must be byte-for-byte identical
+    const hashAfter = crypto.createHash('sha256').update(fs.readFileSync(dbPath)).digest('hex');
+    expect(hashAfter).toBe(hashBefore);
+
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('rechaza limpiamente archivos que no tienen encabezado válido de SQLite 3', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'helpersql-bad-sqlite-'));
+    const badFile = path.join(tmpDir, 'falso.sqlite');
+    fs.writeFileSync(badFile, 'ESTE ARCHIVO NO ES UNA BASE DE DATOS SQLITE VALIDA', 'utf8');
+
+    await expect(
+      SqliteConnectionHandle.open({
+        id: 'bad-1',
+        name: 'Falso',
+        engine: 'sqlite',
+        server: '',
+        port: 0,
+        database: 'falso.sqlite',
+        authMode: 'sql',
+        username: '',
+        encrypt: false,
+        trustServerCertificate: false,
+        filePath: badFile
+      })
+    ).rejects.toThrow(/encabezado válido de base de datos SQLite 3/);
+
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 });
