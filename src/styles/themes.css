@@ -1,0 +1,222 @@
+/* ============================================================================
+ * HelperSQL — Sistema de Tokens y Plantilla de Temas de Color
+ * ============================================================================
+ * Arquitectura basada en canales RGB (`R G B`) para que todas las clases de
+ * Tailwind (`bg-panel`, `bg-copper-500/15`, `border-jade-500/40`, etc.) soporten
+ * opacidades y cambien de tema dinámicamente cambiando únicamente:
+ *
+ *   <html data-theme="graphite-copper">
+ *
+ * Regla de oro para mantener la coherencia visual de HelperSQL:
+ *  1. Superficies neutras y con jerarquía clara (code < canvas < rail < panel < elevated < hover).
+ *  2. Un solo acento principal (`--rgb-accent-*`) para CTAs, foco y keywords SQL `?`.
+ *  3. Verde semántico (`--rgb-status-*`) reservado exclusivamente para conexiones
+ *     activas, actualizaciones listas y el sello `SOLO LECTURA`.
+ * ============================================================================ */
+
+:root,
+[data-theme='graphite-copper'] {
+  color-scheme: dark;
+
+  /* 1. Superficies (de más profundo a más elevado) */
+  --rgb-code: 13 14 17;          /* #0D0E11 — Bloques SQL, inputs, lienzo ER */
+  --rgb-canvas: 17 18 21;        /* #111215 — Fondo principal de la ventana */
+  --rgb-rail: 20 22 26;          /* #14161A — TitleBar y riel lateral IDE */
+  --rgb-panel: 23 25 30;         /* #17191E — Tarjetas, modales, cabeceras */
+  --rgb-elevated: 30 33 40;      /* #1E2128 — Botones secundarios y chips */
+  --rgb-hover: 37 41 50;         /* #252932 — Estados hover interactivos */
+
+  /* 2. Bordes y líneas divisorias */
+  --rgb-line-subtle: 38 41 50;   /* #262932 — Separadores suaves de 1px */
+  --rgb-line-strong: 52 56 68;   /* #343844 — Bordes de inputs y tarjetas activas */
+
+  /* 3. Tipografía (jerarquía de contraste WCAG AA/AAA) */
+  --rgb-ink-primary: 243 244 246;    /* #F3F4F6 — Texto principal y código */
+  --rgb-ink-secondary: 161 167 181;  /* #A1A7B5 — Etiquetas y descripciones */
+  --rgb-ink-muted: 110 116 133;      /* #6E7485 — Metadatos, placeholders, # filas */
+
+  /* 4. Acento Principal — Ámbar Cobre (clases Tailwind: copper-* / accent-*) */
+  --rgb-accent-300: 245 193 122; /* #F5C17A — Texto suave sobre fondos tintados */
+  --rgb-accent-400: 238 171 83;  /* #EEAB53 — Iconos activos y hover de botones */
+  --rgb-accent-500: 229 154 60;  /* #E59A3C — Acento base (CTAs, borde activo) */
+  --rgb-accent-600: 201 126 34;  /* #C97E22 — Estado presionado / contraste fuerte */
+  --rgb-accent-700: 159 97 23;   /* #9F6117 — Detalles profundos */
+
+  /* 5. Estado Semántico — Esmeralda (Solo Lectura / Conectado · clases: jade-* / status-*) */
+  --rgb-status-300: 110 231 183; /* #6EE7B7 */
+  --rgb-status-400: 52 211 153;  /* #34D399 */
+  --rgb-status-500: 16 185 129;  /* #10B981 */
+  --rgb-status-600: 5 150 105;   /* #059669 */
+
+  /* 6. Utilidades derivadas (scrollbars, sombras, selección y lienzo punteado) */
+  --rgb-scrollbar: 44 48 58;           /* #2C303A */
+  --rgb-scrollbar-hover: 64 70 84;     /* #404654 */
+  --dot-grid-color: rgb(var(--rgb-ink-secondary) / 0.14);
+  --shadow-workbench: 0 12px 32px -8px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.04);
+
+  /* Alias CSS directos para SVG o estilos fuera de Tailwind */
+  --bg-canvas: rgb(var(--rgb-canvas));
+  --bg-rail: rgb(var(--rgb-rail));
+  --bg-panel: rgb(var(--rgb-panel));
+  --bg-elevated: rgb(var(--rgb-elevated));
+  --bg-hover: rgb(var(--rgb-hover));
+  --bg-code: rgb(var(--rgb-code));
+  --border-subtle: rgb(var(--rgb-line-subtle));
+  --border-strong: rgb(var(--rgb-line-strong));
+  --border-accent: rgb(var(--rgb-accent-500) / 0.45);
+  --text-primary: rgb(var(--rgb-ink-primary));
+  --text-secondary: rgb(var(--rgb-ink-secondary));
+  --text-muted: rgb(var(--rgb-ink-muted));
+  --accent-primary: rgb(var(--rgb-accent-500));
+  --accent-hover: rgb(var(--rgb-accent-400));
+  --status-ok: rgb(var(--rgb-status-500));
+  --status-warn: #F59E0B;
+  --status-danger: #EF4444;
+}
+
+/* ============================================================================
+ * VARIANTE LISTA 1: Obsidian & Cyan (Alta precisión nocturna)
+ * Activar con: document.documentElement.dataset.theme = 'obsidian-cyan'
+ * ============================================================================ */
+[data-theme='obsidian-cyan'] {
+  color-scheme: dark;
+
+  --rgb-code: 10 13 18;          /* #0A0D12 */
+  --rgb-canvas: 14 18 24;        /* #0E1218 */
+  --rgb-rail: 17 22 30;          /* #11161E */
+  --rgb-panel: 21 27 36;         /* #151B24 */
+  --rgb-elevated: 28 36 48;      /* #1C2430 */
+  --rgb-hover: 36 46 61;         /* #242E3D */
+
+  --rgb-line-subtle: 35 45 60;   /* #232D3C */
+  --rgb-line-strong: 50 64 84;   /* #324054 */
+
+  --rgb-ink-primary: 241 245 249;   /* #F1F5F9 */
+  --rgb-ink-secondary: 152 166 186; /* #98A6BA */
+  --rgb-ink-muted: 100 116 139;     /* #64748B */
+
+  --rgb-accent-300: 125 211 252; /* #7DD3FC */
+  --rgb-accent-400: 56 189 248;  /* #38BDF8 */
+  --rgb-accent-500: 14 165 233;  /* #0EA5E9 */
+  --rgb-accent-600: 2 132 199;   /* #0284C7 */
+  --rgb-accent-700: 3 105 161;   /* #0369A1 */
+
+  --rgb-status-300: 110 231 183;
+  --rgb-status-400: 52 211 153;
+  --rgb-status-500: 16 185 129;
+  --rgb-status-600: 5 150 105;
+
+  --rgb-scrollbar: 41 53 71;
+  --rgb-scrollbar-hover: 59 75 99;
+}
+
+/* ============================================================================
+ * VARIANTE LISTA 2: Nord Frost (Escandinava suave de bajo cansancio)
+ * Activar con: document.documentElement.dataset.theme = 'nord-frost'
+ * ============================================================================ */
+[data-theme='nord-frost'] {
+  color-scheme: dark;
+
+  --rgb-code: 36 41 51;          /* #242933 */
+  --rgb-canvas: 46 52 64;        /* #2E3440 */
+  --rgb-rail: 52 59 73;          /* #343B49 */
+  --rgb-panel: 59 66 82;         /* #3B4252 */
+  --rgb-elevated: 67 76 94;      /* #434C5E */
+  --rgb-hover: 76 86 106;        /* #4C566A */
+
+  --rgb-line-subtle: 67 76 94;   /* #434C5E */
+  --rgb-line-strong: 88 99 122;  /* #58637A */
+
+  --rgb-ink-primary: 236 239 244;   /* #ECEFF4 */
+  --rgb-ink-secondary: 216 222 233; /* #D8DEE9 */
+  --rgb-ink-muted: 147 161 182;     /* #93A1B6 */
+
+  --rgb-accent-300: 163 212 224; /* #A3D4E0 */
+  --rgb-accent-400: 136 192 208; /* #88C0D0 */
+  --rgb-accent-500: 129 161 193; /* #81A1C1 */
+  --rgb-accent-600: 94 129 172;  /* #5E81AC */
+  --rgb-accent-700: 76 106 143;  /* #4C6A8F */
+
+  --rgb-status-300: 179 211 163; /* #B3D3A3 */
+  --rgb-status-400: 163 190 140; /* #A3BE8C */
+  --rgb-status-500: 143 188 143; /* #8FBC8F */
+  --rgb-status-600: 112 153 112; /* #709970 */
+
+  --rgb-scrollbar: 76 86 106;
+  --rgb-scrollbar-hover: 99 112 138;
+}
+
+/* ============================================================================
+ * VARIANTE LISTA 3: Workbench Light (Modo claro técnico diurno)
+ * Activar con: document.documentElement.dataset.theme = 'workbench-light'
+ * ============================================================================ */
+[data-theme='workbench-light'] {
+  color-scheme: light;
+
+  --rgb-code: 241 243 246;       /* #F1F3F6 */
+  --rgb-canvas: 248 249 251;     /* #F8F9FB */
+  --rgb-rail: 242 244 247;       /* #F2F4F7 */
+  --rgb-panel: 255 255 255;      /* #FFFFFF */
+  --rgb-elevated: 237 240 245;   /* #EDF0F5 */
+  --rgb-hover: 226 230 238;      /* #E2E6EE */
+
+  --rgb-line-subtle: 223 227 235; /* #DFE3EB */
+  --rgb-line-strong: 197 204 217; /* #C5CCD9 */
+
+  --rgb-ink-primary: 20 24 31;     /* #14181F */
+  --rgb-ink-secondary: 74 85 104;  /* #4A5568 */
+  --rgb-ink-muted: 113 128 150;    /* #718096 */
+
+  --rgb-accent-300: 217 119 6;   /* #D97706 — Más contraste sobre fondo claro */
+  --rgb-accent-400: 194 104 12;  /* #C2680C */
+  --rgb-accent-500: 180 83 9;    /* #B45309 */
+  --rgb-accent-600: 146 64 14;   /* #92400E */
+  --rgb-accent-700: 120 53 15;   /* #78350F */
+
+  --rgb-status-300: 5 150 105;   /* #059669 */
+  --rgb-status-400: 4 120 87;    /* #047857 */
+  --rgb-status-500: 16 185 129;  /* #10B981 */
+  --rgb-status-600: 6 95 70;     /* #065F46 */
+
+  --rgb-scrollbar: 203 210 221;
+  --rgb-scrollbar-hover: 164 174 191;
+  --dot-grid-color: rgb(var(--rgb-ink-muted) / 0.22);
+  --shadow-workbench: 0 12px 28px -8px rgb(15 23 42 / 0.14), 0 0 0 1px rgb(15 23 42 / 0.06);
+}
+
+/* ============================================================================
+ * PLANTILLA PARA CREAR UNA NUEVA VARIANTE DE COLOR EN 60 SEGUNDOS
+ * ----------------------------------------------------------------------------
+ * 1. Copia el bloque comentado de abajo, quita los comentarios y elige un ID.
+ * 2. Reemplaza los valores `R G B` (sin comas) respetando la jerarquía de tonos.
+ * 3. Registra el mismo ID en `src/styles/themeRegistry.ts` para habilitarlo.
+ *
+ * [data-theme='mi-nuevo-tema'] {
+ *   color-scheme: dark; // o 'light'
+ *
+ *   --rgb-code: 13 14 17;          // Fondo más oscuro (editor SQL / inputs)
+ *   --rgb-canvas: 17 18 21;        // Fondo principal
+ *   --rgb-rail: 20 22 26;          // Barra superior y navegación izquierda
+ *   --rgb-panel: 23 25 30;         // Tarjetas y modales
+ *   --rgb-elevated: 30 33 40;      // Botones secundarios y badges
+ *   --rgb-hover: 37 41 50;         // Hover de elementos interactivos
+ *
+ *   --rgb-line-subtle: 38 41 50;   // Líneas sutiles
+ *   --rgb-line-strong: 52 56 68;   // Bordes de foco/inputs
+ *
+ *   --rgb-ink-primary: 243 244 246;
+ *   --rgb-ink-secondary: 161 167 181;
+ *   --rgb-ink-muted: 110 116 133;
+ *
+ *   --rgb-accent-300: 245 193 122; // Acento claro (texto en chips tintados)
+ *   --rgb-accent-400: 238 171 83;  // Hover de acento
+ *   --rgb-accent-500: 229 154 60;  // Acento principal
+ *   --rgb-accent-600: 201 126 34;  // Acento fuerte
+ *   --rgb-accent-700: 159 97 23;   // Acento profundo
+ *
+ *   --rgb-status-300: 110 231 183; // Estado OK / Solo lectura
+ *   --rgb-status-400: 52 211 153;
+ *   --rgb-status-500: 16 185 129;
+ *   --rgb-status-600: 5 150 105;
+ * }
+ * ============================================================================ */
