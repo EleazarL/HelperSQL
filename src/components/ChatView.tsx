@@ -75,7 +75,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const liveAutoExecIdsRef = useRef<Set<string>>(new Set());
 
-  const hasApiKey = Boolean(settings.ai.apiKey?.trim());
+  const hasApiKey = Boolean(
+    settings.ai.apiKey?.trim() &&
+      (settings.ai.provider === 'azure'
+        ? settings.ai.azureDeployment?.trim() || settings.ai.model?.trim()
+        : settings.ai.model?.trim())
+  );
   const aiEnabled = hasApiKey && settings.chatAiEnabled !== false;
   const activeMode: 'local' | 'ai' = aiEnabled ? 'ai' : 'local';
   const canUseConsole = Boolean(activeSession && schema);

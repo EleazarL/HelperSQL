@@ -423,7 +423,11 @@ export const App: React.FC = () => {
 
   const handleAskInChat = (prompt: string, directSql?: string) => {
     setActiveView('chat');
-    const useAi = Boolean(settings.ai.apiKey?.trim() && settings.chatAiEnabled !== false);
+    const aiModel =
+      settings.ai.provider === 'azure'
+        ? settings.ai.azureDeployment?.trim() || settings.ai.model?.trim()
+        : settings.ai.model?.trim();
+    const useAi = Boolean(settings.ai.apiKey?.trim() && aiModel && settings.chatAiEnabled !== false);
     setPendingPrompt(!useAi && directSql ? directSql : prompt);
   };
 

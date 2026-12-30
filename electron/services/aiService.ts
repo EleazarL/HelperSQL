@@ -1,5 +1,7 @@
 import {
   AiConfig,
+  AiModelOption,
+  AiModelsResult,
   AiQueryResponse,
   ChatTurn,
   DatabaseSchema,
@@ -8,6 +10,7 @@ import {
 } from './types';
 
 const AI_REQUEST_TIMEOUT_MS = 45_000;
+const AI_MODELS_TIMEOUT_MS = 18_000;
 const AI_MAX_OUTPUT_TOKENS = 1600;
 const MAX_COLUMNS_PER_TABLE_IN_PROMPT = 45;
 const MAX_USER_MESSAGE_CHARS = 6000;
@@ -179,6 +182,239 @@ export function serializeSchemaForPrompt(
   ].join('\n');
 }
 
+export function filterOpenAiChatModels(ids: string[]): AiModelOption[] {
+  const excluded = /embedding|whisper|tts|dall-e|moderation|realtime|audio|transcribe|image|sora|babbage|davinci|omni-moderation/i;
+  const included = /^(?:gpt-|o[134](?:-|$)|chatgpt-)/i;
+
+  const unique = Array.from(new Set(ids.map((s) => (s || '').trim()).filter(Boolean))).filter(
+    (id) => included.test(id) && !excluded.test(id)
+  );
+
+  const priority = (id: string): number => {
+    if (/^gpt-4\.1-mini$/i.test(id)) return 100;
+    if (/^gpt-4\.1$/i.test(id)) return 95;
+    if (/^gpt-4o-mini$/i.test(id)) return 90;
+    if (/^gpt-4o$/i.test(id)) return 85;
+    if (/^o4-mini/i.test(id)) return 80;
+    if (/^o3-mini/i.test(id)) return 75;
+    if (/^gpt-5/i.test(id)) return 105;
+    return 10;
+  };
+
+  unique.sort((a, b) => priority(b) - priority(a) || a.localeCompare(b));
+  return unique.map((id) => ({ id, label: id }));
+}
+
+export function filterGeminiGenerateModels(
+  rawModels: Array<{ name?: string; displayName?: string; supportedGenerationMethods?: string[] }>
+): AiModelOption[] {
+  const excluded = /embedding|aqa|imagen|veo|learnlm|vision-001|bisheng/i;
+  const seen = new Set<string>();
+  const out: AiModelOption[] = [];
+
+  for (const m of rawModels) {
+    const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+    if (!methods.includes('generateContent')) continue;
+    const id = (m.name || '').replace(/^models\//i, '').trim();
+    if (!id || excluded.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    const label = m.displayName && m.displayName.trim() !== id ? `${id} (${m.displayName.trim()})` : id;
+    out.push({ id, label });
+  }
+
+  const priority = (id: string): number => {
+    if (/^gemini-2\.5-flash$/i.test(id)) return 100;
+    if (/^gemini-2\.5-pro$/i.test(id)) return 95;
+    if (/^gemini-2\.0-flash$/i.test(id)) return 90;
+    if (/^gemini-2\.5/i.test(id)) return 85;
+    if (/^gemini-2\.0/i.test(id)) return 80;
+    if (/^gemini-1\.5-flash/i.test(id)) return 60;
+    return 10;
+  };
+
+  out.sort((a, b) => priority(b.id) - priority(a.id) || a.id.localeCompare(b.id));
+  return out;
+}
+
+export async function listAiModels(ai: AiConfig): Promise<AiModelsResult> {
+  const apiKey = (ai.apiKey || '').trim();
+  if (!apiKey) {
+    return {
+      ok: false,
+      models: [],
+      error: 'Ingresa tu API Key para consultar los modelos disponibles de tu token.'
+    };
+  }
+
+  try {
+    if (ai.provider === 'openai') {
+      const res = await fetch('https://api.openai.com/v1/models', {
+        method: 'GET',
+        signal: AbortSignal.timeout(AI_MODELS_TIMEOUT_MS),
+        headers: { Authorization: `Bearer ${apiKey}` }
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        return {
+          ok: false,
+          models: [],
+          error: `OpenAI HTTP ${res.status}: ${redactSecrets(body.slice(0, 260), apiKey)}`
+        };
+      }
+      const data = (await res.json()) as { data?: Array<{ id?: string }> };
+      const allIds = (data.data || []).map((m) => m.id || '').filter(Boolean);
+      const filtered = filterOpenAiChatModels(allIds);
+      const models =
+        filtered.length > 0
+          ? filtered
+          : Array.from(new Set(allIds))
+              .sort()
+              .slice(0, 40)
+              .map((id) => ({ id, label: id }));
+      if (models.length === 0) {
+        return {
+          ok: false,
+          models: [],
+          error: 'Tu token de OpenAI no devolvió modelos compatibles disponibles.'
+        };
+      }
+      return { ok: true, models };
+    }
+
+    if (ai.provider === 'deepseek') {
+      const res = await fetch('https://api.deepseek.com/models', {
+        method: 'GET',
+        signal: AbortSignal.timeout(AI_MODELS_TIMEOUT_MS),
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${apiKey}`
+        }
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        return {
+          ok: false,
+          models: [],
+          error: `DeepSeek HTTP ${res.status}: ${redactSecrets(body.slice(0, 260), apiKey)}`
+        };
+      }
+      const data = (await res.json()) as { data?: Array<{ id?: string }> };
+      const ids = Array.from(
+        new Set((data.data || []).map((m) => (m.id || '').trim()).filter(Boolean))
+      );
+      ids.sort((a, b) => {
+        if (a === 'deepseek-chat') return -1;
+        if (b === 'deepseek-chat') return 1;
+        return a.localeCompare(b);
+      });
+      if (ids.length === 0) {
+        return {
+          ok: false,
+          models: [],
+          error: 'Tu token de DeepSeek no devolvió modelos disponibles.'
+        };
+      }
+      return {
+        ok: true,
+        models: ids.map((id) => ({ id, label: id }))
+      };
+    }
+
+    if (ai.provider === 'gemini') {
+      // Pass Gemini API key via x-goog-api-key header (never in URL query string)
+      const res = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
+        {
+          method: 'GET',
+          signal: AbortSignal.timeout(AI_MODELS_TIMEOUT_MS),
+          headers: { 'x-goog-api-key': apiKey }
+        }
+      );
+      if (!res.ok) {
+        const body = await res.text();
+        return {
+          ok: false,
+          models: [],
+          error: `Gemini HTTP ${res.status}: ${redactSecrets(body.slice(0, 260), apiKey)}`
+        };
+      }
+      const data = (await res.json()) as {
+        models?: Array<{
+          name?: string;
+          displayName?: string;
+          supportedGenerationMethods?: string[];
+        }>;
+      };
+      const models = filterGeminiGenerateModels(data.models || []);
+      if (models.length === 0) {
+        return {
+          ok: false,
+          models: [],
+          error: 'Tu token de Google Gemini no devolvió modelos compatibles con generación de texto.'
+        };
+      }
+      return { ok: true, models };
+    }
+
+    // Azure OpenAI: try listing deployments via data-plane endpoint; if Azure blocks listing
+    // on this resource, allow manual deployment input once HTTPS endpoint + API key are present.
+    const endpoint = validateAzureEndpointUrl(ai.azureEndpoint || '');
+    const apiVersion = (ai.azureApiVersion || '2024-06-01').trim();
+    const res = await fetch(
+      `${endpoint}/openai/deployments?api-version=${encodeURIComponent(apiVersion)}`,
+      {
+        method: 'GET',
+        signal: AbortSignal.timeout(AI_MODELS_TIMEOUT_MS),
+        headers: { 'api-key': apiKey }
+      }
+    );
+    if (res.ok) {
+      const data = (await res.json()) as {
+        data?: Array<{ id?: string; model?: string }>;
+        value?: Array<{ name?: string; id?: string; model?: string }>;
+      };
+      const items: Array<{ id?: string; name?: string; model?: string }> =
+        data.data || data.value || [];
+      const models = items
+        .map((d) => {
+          const id = (d.id || d.name || '').trim();
+          const m = d.model ? ` (${d.model})` : '';
+          return id ? { id, label: `${id}${m}` } : null;
+        })
+        .filter((x): x is AiModelOption => Boolean(x));
+      if (models.length > 0) {
+        return { ok: true, models };
+      }
+    }
+    if (res.status === 401) {
+      return {
+        ok: false,
+        models: [],
+        error: 'Azure OpenAI rechazó tu API Key (HTTP 401). Verifica la clave y el Endpoint.'
+      };
+    }
+    return {
+      ok: true,
+      models: [],
+      allowManualDeployment: true
+    };
+  } catch (err) {
+    if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      return {
+        ok: false,
+        models: [],
+        error: 'Tiempo de espera agotado al consultar los modelos del proveedor.'
+      };
+    }
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      models: [],
+      error: redactSecrets(rawMsg, apiKey)
+    };
+  }
+}
+
 async function callCloudLlm(
   ai: AiConfig,
   systemPrompt: string,
@@ -197,7 +433,10 @@ async function callCloudLlm(
 
   try {
     if (ai.provider === 'openai') {
-      const model = ai.model.trim() || 'gpt-4o-mini';
+      const model = (ai.model || '').trim();
+      if (!model) {
+        throw new Error('Selecciona un modelo de OpenAI cargado desde tu API Key en Ajustes.');
+      }
       const res = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
@@ -222,6 +461,39 @@ async function callCloudLlm(
       };
       const content = data.choices?.[0]?.message?.content;
       if (!content) throw new Error('OpenAI devolvió una respuesta vacía.');
+      return content;
+    }
+
+    if (ai.provider === 'deepseek') {
+      const model = (ai.model || '').trim();
+      if (!model) {
+        throw new Error('Selecciona un modelo de DeepSeek cargado desde tu API Key en Ajustes.');
+      }
+      const isReasoner = /reasoner/i.test(model);
+      const res = await fetch('https://api.deepseek.com/chat/completions', {
+        method: 'POST',
+        signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model,
+          ...(isReasoner ? {} : { temperature: 0.15 }),
+          max_tokens: AI_MAX_OUTPUT_TOKENS,
+          ...(expectJson && !isReasoner ? { response_format: { type: 'json_object' } } : {}),
+          messages: [{ role: 'system', content: systemPrompt }, ...trimmedMessages]
+        })
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`DeepSeek HTTP ${res.status}: ${redactSecrets(body.slice(0, 300), apiKey)}`);
+      }
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) throw new Error('DeepSeek devolvió una respuesta vacía.');
       return content;
     }
 
@@ -259,7 +531,10 @@ async function callCloudLlm(
       return content;
     }
 
-    const model = ai.model.trim() || 'gemini-2.0-flash';
+    const model = (ai.model || '').trim();
+    if (!model) {
+      throw new Error('Selecciona un modelo de Google Gemini cargado desde tu API Key en Ajustes.');
+    }
     // Pass Gemini API key via x-goog-api-key header (never in URL query string)
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const res = await fetch(url, {

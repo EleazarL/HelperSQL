@@ -4,6 +4,15 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
+## v1.6.0-beta — DeepSeek API, Logos por Proveedor y Modelos Dinámicos por Token
+
+### Novedades (Canal Beta)
+- **Integración nativa con DeepSeek API:** soporte completo para `api.deepseek.com` (`deepseek-chat`, `deepseek-reasoner` y futuros modelos habilitados en tu cuenta).
+- **Selector de proveedor con logos vectoriales (0 emojis):** desplegable personalizado con isotipo SVG oficial para **OpenAI**, **DeepSeek**, **Google Gemini** y **Azure OpenAI**.
+- **Selector de modelo vacío y bloqueado hasta validar tu token:** el campo **Modelo** inicia vacío y bloqueado; al ingresar tu API Key consulta automáticamente la API del proveedor (`GET /models`) y muestra únicamente los modelos habilitados por tu token (con buscador integrado y botón **Cargar modelos**).
+
+---
+
 ## v1.5 — Motores Remotos (SQL Server, PostgreSQL/Supabase y MySQL), Consola SQL Local y Actualizador Blindado
 
 ### Novedades de v1.5 Estable

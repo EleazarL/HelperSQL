@@ -17,7 +17,7 @@ export interface SqlConnectionConfig {
   trustServerCertificate: boolean;
 }
 
-export type AiProvider = 'openai' | 'azure' | 'gemini';
+export type AiProvider = 'openai' | 'deepseek' | 'gemini' | 'azure';
 
 export interface AiConfig {
   provider: AiProvider;
@@ -26,6 +26,18 @@ export interface AiConfig {
   azureEndpoint?: string;
   azureDeployment?: string;
   azureApiVersion?: string;
+}
+
+export interface AiModelOption {
+  id: string;
+  label: string;
+}
+
+export interface AiModelsResult {
+  ok: boolean;
+  models: AiModelOption[];
+  allowManualDeployment?: boolean;
+  error?: string;
 }
 
 export type SkillLevel = 'principiante' | 'intermedio' | 'experto';

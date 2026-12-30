@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  filterGeminiGenerateModels,
+  filterOpenAiChatModels,
+  listAiModels,
   redactSecrets,
   serializeSchemaForPrompt,
   validateAzureEndpointUrl
@@ -35,6 +38,29 @@ describe('Protección de tokens, API Keys y presupuesto de prompt (aiService)', 
     );
     expect(() => validateAzureEndpointUrl('http://mi-empresa.openai.azure.com')).toThrow(/HTTPS/);
     expect(() => validateAzureEndpointUrl('no-es-url')).toThrow(/URL válida/);
+  });
+
+  it('filtra modelos de chat válidos (OpenAI/Gemini) y bloquea consulta sin token (DeepSeek/OpenAI)', async () => {
+    const oai = filterOpenAiChatModels([
+      'text-embedding-3-small',
+      'whisper-1',
+      'dall-e-3',
+      'gpt-4o-mini',
+      'gpt-4.1-mini',
+      'o4-mini'
+    ]);
+    expect(oai.map((m) => m.id)).toEqual(['gpt-4.1-mini', 'gpt-4o-mini', 'o4-mini']);
+
+    const gem = filterGeminiGenerateModels([
+      { name: 'models/embedding-001', supportedGenerationMethods: ['embedContent'] },
+      { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-2.0-flash', supportedGenerationMethods: ['generateContent'] }
+    ]);
+    expect(gem.map((m) => m.id)).toEqual(['gemini-2.5-flash', 'gemini-2.0-flash']);
+
+    const emptyDeepSeek = await listAiModels({ provider: 'deepseek', apiKey: '', model: '' });
+    expect(emptyDeepSeek.ok).toBe(false);
+    expect(emptyDeepSeek.models).toEqual([]);
   });
 
   it('limita columnas en tablas ERP muy anchas priorizando PK, FK y términos consultados', () => {

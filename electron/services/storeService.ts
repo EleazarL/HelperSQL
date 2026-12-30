@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   ai: {
     provider: 'openai',
     apiKey: '',
-    model: 'gpt-4o-mini',
+    model: '',
     azureEndpoint: '',
     azureDeployment: '',
     azureApiVersion: '2024-06-01'
@@ -131,11 +131,16 @@ export class StoreService {
         chatFontSize,
         activeConnectionId,
         activeChatId,
-        ai: {
-          ...DEFAULT_SETTINGS.ai,
-          ...(raw.ai || {}),
-          apiKey: decryptSecret(raw.ai?.apiKey)
-        },
+        ai: (() => {
+          const decryptedKey = decryptSecret(raw.ai?.apiKey);
+          return {
+            ...DEFAULT_SETTINGS.ai,
+            ...(raw.ai || {}),
+            apiKey: decryptedKey,
+            model: decryptedKey ? (raw.ai?.model || '') : '',
+            azureDeployment: decryptedKey ? (raw.ai?.azureDeployment || '') : ''
+          };
+        })(),
         connections: validConnections,
         chats: validChats,
         favoriteRecipes: Array.isArray(raw.favoriteRecipes) ? raw.favoriteRecipes : []

@@ -15,6 +15,7 @@ import {
   askSqlAssistant,
   explainSqlWithAi,
   fixSqlErrorWithAi,
+  listAiModels,
   testAiConnection
 } from './services/aiService';
 import { findRelationPath } from './services/relationPath';
@@ -475,6 +476,7 @@ function registerIpcHandlers(): void {
 
   // Cloud AI
   ipcMain.handle('ai:test', (_ev, ai: AiConfig) => testAiConnection(ai));
+  ipcMain.handle('ai:listModels', (_ev, ai: AiConfig) => listAiModels(ai));
 
   ipcMain.handle(
     'ai:ask',

@@ -38,6 +38,7 @@ const api = {
 
   // Cloud AI
   testAi: (ai: AiConfig) => ipcRenderer.invoke('ai:test', ai),
+  listAiModels: (ai: AiConfig) => ipcRenderer.invoke('ai:listModels', ai),
   askAi: (
     connectionId: string,
     history: ChatTurn[],
