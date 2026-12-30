@@ -1,3 +1,4 @@
+import { validateSqlAgainstSchema } from './schemaGrounding';
 import {
   AiConfig,
   AiModelOption,
@@ -663,6 +664,16 @@ export async function testAiConnection(ai: AiConfig): Promise<{ ok: boolean; rep
   }
 }
 
+function normalizeBriefExplanation(items: unknown, maxItems = 4): string[] | undefined {
+  if (!Array.isArray(items)) return undefined;
+  const cleaned = items
+    .map((item) => (typeof item === 'string' ? item.replace(/\s+/g, ' ').trim() : ''))
+    .filter(Boolean)
+    .slice(0, maxItems)
+    .map((line) => (line.length > 220 ? `${line.slice(0, 217).trimEnd()}...` : line));
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 export async function askSqlAssistant(
   ai: AiConfig,
   schema: DatabaseSchema,
@@ -685,18 +696,20 @@ Reglas estrictas:
 1. EJECUCIÓN 100% SOLO LECTURA EN HELPERSQL:
    - Para cualquier consulta de análisis o búsqueda de datos, genera EXCLUSIVAMENTE sentencias SELECT (o WITH ... SELECT) de solo lectura.
    - EXCEPCIÓN DE REFERENCIA (SOLO COPIAR): ÚNICAMENTE cuando el usuario pregunte explícitamente CÓMO insertar, actualizar, eliminar o crear registros/objetos (ej. "¿cómo hago un INSERT...?", "dame el script para borrar/actualizar..."), SÍ puedes proporcionarle el script SQL de referencia adaptado a sus tablas y columnas reales (incluyendo buenas prácticas como WHERE específico o transacción de seguridad), pero DEBES aclararle en "message" que HelperSQL bloquea su ejecución directa y que el script es únicamente para copiarlo y ejecutarlo manualmente en su propia consola / SSMS / SQL Editor.
-2. Usa ÚNICAMENTE tablas y columnas que existan exactamente en el esquema proporcionado. Nunca inventes nombres.
+2. CERO ALUCINACIONES: Usa ÚNICAMENTE tablas y columnas que existan exactamente en el ESQUEMA REAL proporcionado. Nunca inventes nombres ni supongas columnas que no aparezcan en el esquema.
 3. Si la petición es ambigua y hay 2 o más tablas candidatas, pon "needsClarification": true, lista las tablas reales en "candidateTables" y pregunta brevemente cuál usar.
 4. ${dialectRule}
-5. Adapta las explicaciones al nivel "${skillLevel}" en español claro.
+5. EXPLICACIÓN BREVE Y SENCILLA (nivel "${skillLevel}", español claro):
+   - "message": 1 sola frase corta y directa (máximo 1-2 líneas) indicando qué devuelve la consulta. Sin relleno ni textos largos.
+   - "explanation": máximo 3 o 4 viñetas MUY CORTAS (1 sola línea sencilla por viñeta). Explica qué tablas usa, qué filtra o agrupa y qué resultado muestra, sin párrafos largos.
 6. Responde SIEMPRE en JSON estricto con este formato:
 {
-  "message": "Respuesta breve en español",
+  "message": "Frase breve en español",
   "needsClarification": false,
   "candidateTables": [],
   "title": "Título corto de la consulta",
   "sql": "SELECT ...;",
-  "explanation": ["Paso 1...", "Paso 2..."]
+  "explanation": ["Consulta la tabla X.", "Filtra por Y.", "Ordena por Z."]
 }
 Si no corresponde generar SQL, omite "sql" o déjalo vacío.
 
@@ -710,14 +723,46 @@ ${schemaContext}`;
 
   const raw = await callCloudLlm(ai, systemPrompt, turns, true);
   try {
-    const parsed = parseJsonSafely<Partial<AiQueryResponse>>(raw);
+    let parsed = parseJsonSafely<Partial<AiQueryResponse>>(raw);
+    let sql = parsed.sql?.trim() || undefined;
+    let grounding = sql ? validateSqlAgainstSchema(sql, schema) : null;
+
+    // 1 silent self-correction retry if the LLM hallucinated a table or qualified column
+    if (sql && grounding && !grounding.verified) {
+      const retryTurns: ChatTurn[] = [
+        ...turns,
+        { role: 'assistant', content: raw.slice(0, MAX_USER_MESSAGE_CHARS) },
+        {
+          role: 'user',
+          content:
+            `CORRECCIÓN DE ESQUEMA: Tu SQL incluyó nombres que NO existen en el esquema real (${grounding.unverifiedRefs.join(', ')}). ` +
+            `Reescribe la consulta usando ÚNICAMENTE tablas y columnas exactas del ESQUEMA REAL proporcionado. ` +
+            `Responde con el mismo JSON estricto y mantén "message" en 1 frase corta y "explanation" en máximo 3-4 viñetas de 1 línea.`
+        }
+      ];
+      try {
+        const retryRaw = await callCloudLlm(ai, systemPrompt, retryTurns, true);
+        const retryParsed = parseJsonSafely<Partial<AiQueryResponse>>(retryRaw);
+        const retrySql = retryParsed.sql?.trim() || undefined;
+        if (retrySql) {
+          parsed = retryParsed;
+          sql = retrySql;
+          grounding = validateSqlAgainstSchema(retrySql, schema);
+        }
+      } catch {
+        // Keep initial response with unverifiedRefs flag so UI warns the user cleanly
+      }
+    }
+
     return {
-      message: parsed.message || 'Listo, revisa la consulta generada.',
+      message: parsed.message?.trim() || 'Listo, revisa la consulta generada.',
       needsClarification: Boolean(parsed.needsClarification),
       candidateTables: Array.isArray(parsed.candidateTables) ? parsed.candidateTables : [],
-      sql: parsed.sql?.trim() || undefined,
+      sql,
       title: parsed.title?.trim() || 'Consulta SQL',
-      explanation: Array.isArray(parsed.explanation) ? parsed.explanation : undefined
+      explanation: normalizeBriefExplanation(parsed.explanation, 4),
+      schemaVerified: grounding ? grounding.verified : undefined,
+      unverifiedRefs: grounding && !grounding.verified ? grounding.unverifiedRefs : undefined
     };
   } catch {
     return {
@@ -735,15 +780,15 @@ export async function explainSqlWithAi(
   objectName?: string
 ): Promise<string> {
   const safeSql = (sqlText || '').slice(0, MAX_USER_MESSAGE_CHARS);
-  const systemPrompt = `Eres un tutor de SQL (T-SQL, PostgreSQL y MySQL). Explica el código SQL en español claro para nivel "${skillLevel}".
-Organiza la explicación en:
-1. Qué hace en una frase.
-2. Desglose paso a paso por cláusula.
-3. Consejos prácticos de rendimiento o seguridad (especialmente si modifica datos).`;
+  const systemPrompt = `Eres HelperSQL. Explica código SQL en español claro y muy sencillo (nivel "${skillLevel}").
+Reglas de brevedad OBLIGATORIAS:
+- Primera línea: 1 frase directa que diga qué hace la consulta.
+- Debajo: máximo 3 o 4 viñetas muy cortas (1 sola línea por viñeta) con los puntos clave (tablas, uniones, filtros, orden o límite).
+- NO escribas introducciones largas, ni párrafos extensos, ni despedidas.`;
 
   const prompt = objectName
-    ? `Explícame este objeto SQL (${objectName}):\n\n${safeSql}`
-    : `Explícame esta consulta SQL paso a paso:\n\n${safeSql}`;
+    ? `Resume brevemente este objeto SQL (${objectName}):\n\n${safeSql}`
+    : `Resume brevemente qué hace esta consulta SQL:\n\n${safeSql}`;
 
   return callCloudLlm(ai, systemPrompt, [{ role: 'user', content: prompt }], false);
 }
@@ -764,15 +809,15 @@ export async function fixSqlErrorWithAi(
       : schema.engine === 'mysql'
       ? 'MySQL / MariaDB'
       : 'Microsoft SQL Server (T-SQL)';
-  const systemPrompt = `Eres un experto en ${dialect}. Corrige la consulta de SOLO LECTURA (SELECT) que falló basándote en el error exacto y el esquema real. Jamás devuelvas sentencias de escritura aquí.
-Responde en JSON estricto:
+  const systemPrompt = `Eres un experto en ${dialect}. Corrige la consulta de SOLO LECTURA (SELECT) que falló basándote en el error exacto y el esquema real. Jamás devuelvas sentencias de escritura ni inventes tablas o columnas.
+Responde en JSON estricto y MUY BREVE:
 {
-  "message": "Por qué falló y cómo se corrigió",
+  "message": "1 frase corta explicando qué falló y cómo se corrigió",
   "needsClarification": false,
   "candidateTables": [],
   "title": "Consulta corregida",
   "sql": "SELECT ...;",
-  "explanation": ["Corrección aplicada..."]
+  "explanation": ["Corrección breve 1", "Corrección breve 2"]
 }
 
 ESQUEMA REAL:
@@ -791,12 +836,17 @@ ${schemaContext}`;
   );
 
   const parsed = parseJsonSafely<Partial<AiQueryResponse>>(raw);
+  const fixedSql = parsed.sql?.trim() || undefined;
+  const grounding = fixedSql ? validateSqlAgainstSchema(fixedSql, schema) : null;
+
   return {
-    message: parsed.message || 'Propuesta de corrección:',
+    message: parsed.message?.trim() || 'Propuesta de corrección:',
     needsClarification: false,
     candidateTables: [],
-    sql: parsed.sql?.trim() || undefined,
+    sql: fixedSql,
     title: parsed.title?.trim() || 'Consulta corregida',
-    explanation: Array.isArray(parsed.explanation) ? parsed.explanation : undefined
+    explanation: normalizeBriefExplanation(parsed.explanation, 3),
+    schemaVerified: grounding ? grounding.verified : undefined,
+    unverifiedRefs: grounding && !grounding.verified ? grounding.unverifiedRefs : undefined
   };
 }

@@ -9,12 +9,15 @@ import {
   Link2,
   Loader2,
   Play,
+  RefreshCw,
+  RotateCcw,
   Search,
   Server,
   Slash,
   Sparkles,
   Table2,
-  Terminal
+  Terminal,
+  Trash2
 } from 'lucide-react';
 import { checkReadOnlySqlLexical } from '../../electron/services/sqlLexicalCheck';
 import {
@@ -38,10 +41,17 @@ import { NewSessionModalTab } from './NewChatModal';
 import { SqlCodeCard } from './SqlCodeCard';
 import { SqlConsoleInput } from './SqlConsoleInput';
 
+const MAX_AI_MEMORY_TURNS = 8;
+const WARN_AI_MEMORY_TURNS = 6;
+
 interface ChatViewProps {
   settings: AppSettings;
   activeSession: ChatSession | null;
   schema: DatabaseSchema | null;
+  reloadingSchema?: boolean;
+  onReloadSchema: () => Promise<void>;
+  onResetContext: () => void;
+  onClearChat: () => void;
   onOpenNewSession: (tab?: NewSessionModalTab) => void;
   onOpenAiSettings: () => void;
   onToggleChatAi: (enabled: boolean) => void;
@@ -56,6 +66,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
   settings,
   activeSession,
   schema,
+  reloadingSchema = false,
+  onReloadSchema,
+  onResetContext,
+  onClearChat,
   onOpenNewSession,
   onOpenAiSettings,
   onToggleChatAi,
@@ -87,6 +101,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const messages = activeSession?.messages || [];
   const aiHistory = activeSession?.aiHistory || [];
+  const aiTurnCount = Math.floor(aiHistory.length / 2);
+  const isMemoryHigh = aiTurnCount >= WARN_AI_MEMORY_TURNS;
   const scopedTables = useMemo(
     () => getScopedTables(schema, activeSession?.schemaFilter),
     [schema, activeSession?.schemaFilter]
@@ -154,14 +170,29 @@ export const ChatView: React.FC<ChatViewProps> = ({
       prev[prev.length - 1] === text ? prev : [...prev.slice(-30), text]
     );
 
-    // 1. Local "/" Slash Commands (instant, 0 tokens, works in BOTH modes!)
+    // 1. Local "/" Slash Commands (instant, works in BOTH modes)
     if (text.startsWith('/')) {
       const outcome = await runLocalSlashCommand(text, schema, {
         schemaFilter: activeSession.schemaFilter,
         findRelations: (a, b) => window.helperSql.findRelations(activeSession.connectionId, a, b)
       });
       if (outcome.clearChat) {
-        onUpdateActiveSession((session) => ({ ...session, messages: [], aiHistory: [] }));
+        onClearChat();
+        return;
+      }
+      if (outcome.resetContext) {
+        pushMsg({ role: 'user', mode: 'command', text });
+        onResetContext();
+        return;
+      }
+      if (outcome.reloadSchema) {
+        pushMsg({ role: 'user', mode: 'command', text });
+        await onReloadSchema();
+        pushMsg({
+          role: 'assistant',
+          mode: 'command',
+          text: `Esquema SQL actualizado en vivo para ${schema.database}.`
+        });
         return;
       }
       if (outcome.handled && outcome.reply) {
@@ -211,9 +242,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
         role: 'assistant',
         mode: 'local',
         text:
-          `Estás en Modo SQL Local (0 tokens).\n` +
+          `Estás en Modo SQL Local.\n` +
           `• Escribe una consulta SELECT (usa Tab para autocompletar tablas, columnas y JOINs).\n` +
-          `• O usa comandos rápidos como /tablas, /buscar <texto>, /ver <tabla>, /top <tabla> o /join <tablaA> <tablaB>.\n` +
+          `• O usa comandos rápidos como /tablas, /buscar <texto>, /ver <tabla>, /top <tabla>, /recargar o /join <tablaA> <tablaB>.\n` +
           `• Si deseas preguntar en lenguaje natural, activa el botón «IA» en la barra superior.`
       });
       return;
@@ -232,7 +263,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         activeSession.schemaFilter
       );
       const nextHistory: ChatTurn[] = [
-        ...aiHistory.slice(-10),
+        ...aiHistory.slice(-14),
         { role: 'user', content: text },
         { role: 'assistant', content: reply.sql ? `${reply.message}\n${reply.sql}` : reply.message }
       ];
@@ -244,6 +275,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
         sql: reply.sql,
         sqlTitle: reply.title || 'Consulta SQL',
         explanation: reply.explanation,
+        schemaVerified: reply.schemaVerified,
+        unverifiedRefs: reply.unverifiedRefs,
         candidateTables: reply.needsClarification ? reply.candidateTables : undefined
       };
       if (reply.sql) rememberUsedTables(reply.sql);
@@ -279,7 +312,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
         text: fixed.message,
         sql: fixed.sql,
         sqlTitle: fixed.title || 'Consulta corregida',
-        explanation: fixed.explanation
+        explanation: fixed.explanation,
+        schemaVerified: fixed.schemaVerified,
+        unverifiedRefs: fixed.unverifiedRefs
       });
     } catch (err) {
       pushMsg({
@@ -391,17 +426,65 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-canvas">
-      {/* Compact Session Telemetry + SQL Local / IA Mode Switch */}
+      {/* Compact Session Telemetry, Quick Controls & SQL Local / IA Mode Switch */}
       <div className="px-3 py-1.5 border-b border-line-subtle bg-rail/70 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
-        <div className="text-ink-secondary truncate font-mono text-[11px] tabular-nums">
-          {schema ? (
-            <span>
-              <strong className="text-ink-primary">{scopedTables.length}</strong> tablas
-              {activeSession?.schemaFilter ? ` [${activeSession.schemaFilter}]` : ''} ·{' '}
-              <strong className="text-ink-primary">{scopedFkCount}</strong> FKs
-            </span>
-          ) : (
-            <span>Sin sesión activa</span>
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="text-ink-secondary truncate font-mono text-[11px] tabular-nums">
+            {schema ? (
+              <span>
+                <strong className="text-ink-primary">{scopedTables.length}</strong> tablas
+                {activeSession?.schemaFilter ? ` [${activeSession.schemaFilter}]` : ''} ·{' '}
+                <strong className="text-ink-primary">{scopedFkCount}</strong> FKs
+              </span>
+            ) : (
+              <span>Sin sesión activa</span>
+            )}
+          </div>
+
+          {activeSession && (
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                disabled={reloadingSchema || busy}
+                onClick={() => onReloadSchema()}
+                title="Recargar esquema SQL en vivo desde la base de datos (/recargar)"
+                className="px-2 py-0.5 rounded bg-elevated hover:bg-hover disabled:opacity-50 border border-line-subtle text-ink-secondary hover:text-ink-primary font-mono text-[10px] inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <RefreshCw className={`w-3 h-3 text-jade-400 ${reloadingSchema ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Esquema</span>
+              </button>
+
+              {activeMode === 'ai' && (
+                <button
+                  type="button"
+                  disabled={busy || aiTurnCount === 0}
+                  onClick={onResetContext}
+                  title="Reiniciar memoria de la IA conservando los mensajes y resultados visibles (/contexto)"
+                  className={`px-2 py-0.5 rounded border font-mono text-[10px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${
+                    isMemoryHigh
+                      ? 'bg-copper-500/20 hover:bg-copper-500/30 border-copper-500/55 text-copper-200 font-semibold'
+                      : 'bg-elevated hover:bg-hover border-line-subtle text-ink-secondary hover:text-ink-primary'
+                  }`}
+                >
+                  <RotateCcw className="w-3 h-3 text-copper-400" />
+                  <span className="hidden md:inline">Memoria</span>
+                  <span className="tabular-nums">
+                    {Math.min(aiTurnCount, MAX_AI_MEMORY_TURNS)}/{MAX_AI_MEMORY_TURNS}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={busy || (messages.length === 0 && aiHistory.length === 0)}
+                onClick={onClearChat}
+                title="Limpiar conversación visible y reiniciar memoria de la IA (/limpiar)"
+                className="px-2 py-0.5 rounded bg-elevated hover:bg-hover disabled:opacity-45 disabled:cursor-not-allowed border border-line-subtle text-ink-secondary hover:text-rose-300 font-mono text-[10px] inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span className="hidden sm:inline">Limpiar</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -415,7 +498,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <button
               type="button"
               onClick={() => onToggleChatAi(false)}
-              title="Modo Consola SQL Local (0 tokens): SELECT, autocompletado y comandos /"
+              title="Modo Consola SQL Local: SELECT, autocompletado y comandos /"
               className={`px-2 py-0.5 rounded text-[10px] font-mono inline-flex items-center gap-1 cursor-pointer transition-colors ${
                 activeMode === 'local'
                   ? 'bg-jade-500/20 text-jade-300 border border-jade-500/45 font-semibold'
@@ -537,7 +620,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     : 'bg-copper-500/15 border-copper-500/40 text-copper-300'
                 }`}
               >
-                {activeMode === 'local' ? 'Consola SQL Local · 0 tokens' : 'Asistente IA + SQL'}
+                {activeMode === 'local' ? 'Consola SQL Local' : 'Asistente IA + SQL'}
               </span>
             </div>
 
@@ -848,6 +931,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   title={m.sqlTitle || 'Consulta SQL'}
                   sql={m.sql}
                   database={schema?.database || ''}
+                  schema={schema}
+                  schemaVerified={m.schemaVerified}
+                  unverifiedRefs={m.unverifiedRefs}
+                  sourceMode={m.mode}
+                  aiActive={activeMode === 'ai'}
                   fontSize={chatFontSize}
                   isFavorite={settings.favorites.some((f) => f.sql.trim() === m.sql?.trim())}
                   initialExplanation={m.explanation}
@@ -878,6 +966,25 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {voiceNote && (
         <div className="mx-3 mb-1.5 px-2.5 py-1 rounded bg-copper-500/15 border border-copper-500/40 text-copper-300 text-xs">
           {voiceNote}
+        </div>
+      )}
+
+      {activeSession && activeMode === 'ai' && isMemoryHigh && (
+        <div className="mx-3 mb-1.5 px-3 py-1.5 rounded-md bg-copper-500/12 border border-copper-500/40 text-copper-200 text-[11px] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <RotateCcw className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+            <span className="leading-snug">
+              La conversación ya lleva <strong className="font-mono">{aiTurnCount}</strong> turnos en memoria. Reinicia la memoria de la IA para mantener respuestas rápidas y precisas.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onResetContext}
+            className="px-2.5 py-1 rounded bg-copper-500/20 hover:bg-copper-500/30 border border-copper-500/50 text-copper-200 font-mono text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+          >
+            <RotateCcw className="w-3 h-3" />
+            Reiniciar memoria
+          </button>
         </div>
       )}
 

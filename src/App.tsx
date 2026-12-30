@@ -325,11 +325,15 @@ export const App: React.FC = () => {
   };
 
   const handleUpdateActiveSession = (updater: (session: ChatSession) => ChatSession) => {
-    if (!activeSession) return;
-    const updated = settings.chats.map((c) => (c.id === activeSession.id ? updater(c) : c));
-    const next = { ...settings, chats: updated };
-    setSettings(next);
-    window.helperSql.saveSettings(next);
+    const targetId = activeSession?.id;
+    if (!targetId) return;
+    setSettings((prev) => {
+      if (!prev) return prev;
+      const updated = prev.chats.map((c) => (c.id === targetId ? updater(c) : c));
+      const next = { ...prev, chats: updated };
+      window.helperSql.saveSettings(next);
+      return next;
+    });
   };
 
   const handleReloadSchema = async () => {
@@ -358,7 +362,8 @@ export const App: React.FC = () => {
           {
             id: `sys-${Date.now()}`,
             role: 'assistant',
-            text: 'Contexto de conversación reiniciado. El esquema sigue cargado.'
+            mode: 'command',
+            text: 'Memoria de la IA reiniciada. Los resultados visibles y el esquema actual siguen cargados.'
           }
         ]
       }));
@@ -460,7 +465,6 @@ export const App: React.FC = () => {
         onOpenNewSession={() => openNewSessionModal()}
         onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
         onOpacityChange={(val) => window.helperSql.windowSetOpacity(val)}
-        onResetAction={handleResetAction}
       />
 
       {connectError && (
@@ -618,6 +622,10 @@ export const App: React.FC = () => {
               settings={settings}
               activeSession={activeSession}
               schema={activeSchema}
+              reloadingSchema={connecting}
+              onReloadSchema={handleReloadSchema}
+              onResetContext={() => handleResetAction('context')}
+              onClearChat={() => handleResetAction('chat')}
               onOpenNewSession={openNewSessionModal}
               onOpenAiSettings={() => handleOpenSettings('ai')}
               onToggleChatAi={handleToggleChatAi}

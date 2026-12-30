@@ -4,13 +4,16 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
-## v1.6.0-beta — DeepSeek API, Logos por Proveedor, Bóveda de Token Sellado y Modelos Dinámicos
+## v1.6.0-beta — Verificación Anti-Alucinación SQL, Memoria IA Visible, DeepSeek API y Bóveda Sellada
 
 ### Novedades (Canal Beta)
+- **Validación determinista anti-alucinación SQL (`Esquema verificado` / `Revisar esquema`):** cada consulta generada se verifica en tiempo real contra las tablas, vistas y columnas cargadas de tu sesión. Si la IA menciona una tabla o columna inexistente, HelperSQL ejecuta automáticamente 1 autocorrección silenciosa con los nombres reales del esquema y marca la tarjeta con su sello de verificación.
+- **Explicaciones breves, claras y con origen diferenciado (`Resumen IA` vs `Desglose local`):** las explicaciones de IA se limitan a 1 frase directa + máximo 3–4 viñetas cortas en español sencillo; en modo local o comandos rápidos, **Explicar** genera un desglose instantáneo sobre tu esquema sin llamadas externas y sin jerga innecesaria en la interfaz.
+- **Controles visibles en la barra del chat y comandos `/` ejecutables:** **Esquema** (`/recargar`), **Memoria IA (`N/8`)** (`/contexto` / `/memoria`) y **Limpiar** (`/limpiar`) ahora viven directamente en la barra de la consola (fuera del menú oculto superior). Además, al alcanzar 6+ turnos en modo IA, aparece un aviso preventivo con botón **Reiniciar memoria** en 1 clic.
 - **Integración nativa con DeepSeek API:** soporte completo para `api.deepseek.com` (`deepseek-chat`, `deepseek-reasoner` y futuros modelos habilitados en tu cuenta).
 - **Selector de proveedor con logos vectoriales (0 emojis):** desplegable personalizado con isotipo SVG oficial para **OpenAI**, **DeepSeek**, **Google Gemini** y **Azure OpenAI**.
-- **Selector de modelo vacío y bloqueado hasta validar tu token:** el campo **Modelo** inicia vacío y bloqueado; al ingresar tu API Key consulta automáticamente la API del proveedor (`GET /models`) y muestra únicamente los modelos habilitados por tu token (con buscador integrado y botón **Cargar modelos**).
-- **Token sellado de solo escritura (Windows DPAPI):** al guardar tu token ya no vuelve en texto plano a la interfaz, no tiene botón de revelar ni permite editarlo; si quieres rotarlo o probar otro, usa **«Agregar otro token»** o **Eliminar**.
+- **Selector de modelo vacío y bloqueado hasta validar tu clave:** el campo **Modelo** inicia vacío y bloqueado; al ingresar tu API Key consulta automáticamente la API del proveedor (`GET /models`) y muestra únicamente los modelos habilitados en tu cuenta.
+- **Bóveda sellada de solo escritura (Windows DPAPI):** al guardar tu clave ya no vuelve en texto plano a la interfaz, no tiene botón de revelar ni permite editarla; si quieres rotarla o probar otra, usa **«Agregar otro token»** o **Eliminar**.
 - **Compatibilidad OpenAI GPT-5 / o-series (`max_completion_tokens`):** soporte completo para `gpt-5.4-mini`, `gpt-5*`, `o3*`, `o4*` (sin `max_tokens` ni `temperature` incompatible y con reintento automático ante `HTTP 400`).
 
 ---

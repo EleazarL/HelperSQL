@@ -4,28 +4,37 @@ import {
   ArrowDownToLine,
   BookOpen,
   Check,
+  CheckCircle2,
   Copy,
   Download,
   Loader2,
   Lock,
   Play,
   ShieldCheck,
+  Sparkles,
   Star,
   Terminal,
   Wrench
 } from 'lucide-react';
+import { validateSqlAgainstSchema } from '../../electron/services/schemaGrounding';
 import {
   checkReadOnlySqlLexical,
   sanitizeCsvCell
 } from '../../electron/services/sqlLexicalCheck';
 import { SORTED_GLOSSARY_KEYS } from '../data/glossary';
-import { QueryResult } from '../types';
+import { DatabaseSchema, QueryResult } from '../types';
+import { buildLocalSqlBreakdown } from '../utils/sqlLocalExplainer';
 
 interface SqlCodeCardProps {
   connectionId: string;
   title: string;
   sql: string;
   database: string;
+  schema?: DatabaseSchema | null;
+  schemaVerified?: boolean;
+  unverifiedRefs?: string[];
+  sourceMode?: 'local' | 'ai' | 'command';
+  aiActive?: boolean;
   fontSize?: number;
   isFavorite: boolean;
   initialExplanation?: string[];
@@ -47,6 +56,11 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   title,
   sql,
   database,
+  schema,
+  schemaVerified,
+  unverifiedRefs,
+  sourceMode,
+  aiActive = false,
   fontSize = 13,
   isFavorite,
   initialExplanation,
@@ -62,6 +76,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [aiExplain, setAiExplain] = useState<string | null>(null);
+  const [localExplain, setLocalExplain] = useState<string[] | null>(null);
   const [explaining, setExplaining] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
   const didAutoRunRef = useRef(false);
@@ -69,6 +84,27 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   const lineCount = useMemo(() => Math.max(1, sql.split(/\r?\n/).length), [sql]);
   const readOnlyCheck = useMemo(() => checkReadOnlySqlLexical(sql), [sql]);
   const isExecutableReadOnly = readOnlyCheck.allowed;
+
+  const effectiveGrounding = useMemo(() => {
+    if (typeof schemaVerified === 'boolean') {
+      return {
+        verified: schemaVerified,
+        refs: unverifiedRefs || []
+      };
+    }
+    if (!schema) return null;
+    const res = validateSqlAgainstSchema(sql, schema);
+    return {
+      verified: res.verified,
+      refs: res.unverifiedRefs
+    };
+  }, [schemaVerified, unverifiedRefs, schema, sql]);
+
+  const useAiForExplain = Boolean(
+    sourceMode === 'ai'
+      ? (initialExplanation && initialExplanation.length > 0) || (aiActive && hasApiKey)
+      : false
+  );
 
   const renderedTokens = useMemo(() => {
     const parts: React.ReactNode[] = [];
@@ -139,25 +175,35 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   };
 
   const handleExplain = async () => {
-    if (aiExplain) {
-      setShowSteps((v) => !v);
+    if (showSteps) {
+      setShowSteps(false);
       return;
     }
-    if (initialExplanation && initialExplanation.length > 0 && !showSteps) {
-      setShowSteps(true);
-      return;
+
+    if (useAiForExplain) {
+      if (aiExplain || (initialExplanation && initialExplanation.length > 0)) {
+        setShowSteps(true);
+        return;
+      }
+      if (aiActive && hasApiKey) {
+        setExplaining(true);
+        try {
+          const text = await window.helperSql.explainSql(sql, 'intermedio');
+          setAiExplain(text);
+          setShowSteps(true);
+        } catch {
+          setLocalExplain(buildLocalSqlBreakdown(sql, schema));
+          setShowSteps(true);
+        } finally {
+          setExplaining(false);
+        }
+        return;
+      }
     }
-    setExplaining(true);
-    try {
-      const text = await window.helperSql.explainSql(sql, 'intermedio');
-      setAiExplain(text);
-      setShowSteps(true);
-    } catch (err) {
-      setAiExplain(`No se pudo generar explicación: ${err instanceof Error ? err.message : String(err)}`);
-      setShowSteps(true);
-    } finally {
-      setExplaining(false);
-    }
+
+    // Deterministic local breakdown (instant, concise, no external call)
+    setLocalExplain(buildLocalSqlBreakdown(sql, schema));
+    setShowSteps(true);
   };
 
   const handleExportCsv = async () => {
@@ -180,29 +226,54 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   };
 
   const codeFontSize = Math.max(11, fontSize - 1);
+  const showingAiSummary = Boolean(
+    useAiForExplain && (aiExplain || (initialExplanation && initialExplanation.length > 0))
+  );
 
   return (
     <div className="rounded-lg bg-code border border-line-subtle overflow-hidden text-xs">
       {/* Editor Header */}
-      <div className="px-3 py-1.5 bg-rail border-b border-line-subtle flex items-center justify-between gap-2">
+      <div className="px-3 py-1.5 bg-rail border-b border-line-subtle flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <Terminal className="w-3.5 h-3.5 text-copper-400 shrink-0" />
           <span className="font-medium text-ink-primary truncate">{title}</span>
         </div>
-        {isExecutableReadOnly ? (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-jade-500/10 border border-jade-500/25 text-jade-400 font-mono text-[10px] uppercase tracking-wider shrink-0">
-            <ShieldCheck className="w-3 h-3" />
-            Solo lectura
-          </span>
-        ) : (
-          <span
-            title={readOnlyCheck.reason || 'Script de referencia no ejecutable dentro de HelperSQL'}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-copper-500/15 border border-copper-500/45 text-copper-300 font-mono text-[10px] uppercase tracking-wider shrink-0"
-          >
-            <Lock className="w-3 h-3" />
-            Solo copiar · No ejecutable
-          </span>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {effectiveGrounding && (
+            effectiveGrounding.verified ? (
+              <span
+                title="Todas las tablas y columnas calificadas existen en el esquema cargado"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-jade-500/10 border border-jade-500/25 text-jade-300 font-mono text-[10px] tracking-tight shrink-0"
+              >
+                <CheckCircle2 className="w-3 h-3" />
+                <span className="hidden sm:inline">Esquema verificado</span>
+                <span className="sm:hidden">Verificado</span>
+              </span>
+            ) : (
+              <span
+                title={`Referencias no encontradas en el esquema cargado: ${effectiveGrounding.refs.join(', ')}`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-copper-500/15 border border-copper-500/45 text-copper-300 font-mono text-[10px] tracking-tight shrink-0"
+              >
+                <AlertTriangle className="w-3 h-3" />
+                Revisar esquema
+              </span>
+            )
+          )}
+          {isExecutableReadOnly ? (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-jade-500/10 border border-jade-500/25 text-jade-400 font-mono text-[10px] uppercase tracking-wider shrink-0">
+              <ShieldCheck className="w-3 h-3" />
+              Solo lectura
+            </span>
+          ) : (
+            <span
+              title={readOnlyCheck.reason || 'Script de referencia no ejecutable dentro de HelperSQL'}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-copper-500/15 border border-copper-500/45 text-copper-300 font-mono text-[10px] uppercase tracking-wider shrink-0"
+            >
+              <Lock className="w-3 h-3" />
+              Solo copiar · No ejecutable
+            </span>
+          )}
+        </div>
       </div>
 
       {/* SQL Code Viewport with Line Number Gutter */}
@@ -273,20 +344,23 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
             A consola
           </button>
         )}
-        {(hasApiKey || (initialExplanation && initialExplanation.length > 0)) && (
-          <button
-            onClick={handleExplain}
-            disabled={explaining}
-            className="px-2.5 py-1 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary inline-flex items-center gap-1 cursor-pointer transition-colors"
-          >
-            {explaining ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-copper-400" />
-            ) : (
-              <BookOpen className="w-3.5 h-3.5 text-copper-400" />
-            )}
-            Explicar
-          </button>
-        )}
+        <button
+          onClick={handleExplain}
+          disabled={explaining}
+          title={useAiForExplain ? 'Ver resumen breve generado por IA' : 'Ver desglose local rápido de esta consulta'}
+          className={`px-2.5 py-1 rounded-md border inline-flex items-center gap-1 cursor-pointer transition-colors ${
+            showSteps
+              ? 'bg-copper-500/15 border-copper-500/45 text-copper-200'
+              : 'bg-elevated hover:bg-hover border-line-subtle text-ink-primary'
+          }`}
+        >
+          {explaining ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-copper-400" />
+          ) : (
+            <BookOpen className="w-3.5 h-3.5 text-copper-400" />
+          )}
+          Explicar
+        </button>
         <button
           onClick={() => onToggleFavorite(title, sql)}
           title={isFavorite ? 'Quitar del Recetario (Mis favoritos)' : 'Guardar como receta en Mis favoritos'}
@@ -310,26 +384,55 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
         </div>
       )}
 
-      {/* Explanation Panel */}
-      {showSteps && (aiExplain || (initialExplanation && initialExplanation.length > 0)) && (
+      {effectiveGrounding && !effectiveGrounding.verified && effectiveGrounding.refs.length > 0 && (
+        <div className="px-3 py-1.5 bg-copper-500/10 border-t border-copper-500/30 text-copper-300 text-[11px] flex items-center gap-1.5">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            Referencia fuera del esquema actual:{' '}
+            <span className="font-mono text-ink-primary">{effectiveGrounding.refs.join(', ')}</span>. Si agregaste
+            tablas recientes, ejecuta <span className="font-mono">/recargar</span>.
+          </span>
+        </div>
+      )}
+
+      {/* Explanation Panel — Clearly Labeled as Resumen IA vs Desglose local */}
+      {showSteps && (aiExplain || (initialExplanation && initialExplanation.length > 0) || (localExplain && localExplain.length > 0)) && (
         <div
           style={{ fontSize: `${Math.max(12, fontSize - 1)}px` }}
           className="px-3.5 py-2.5 border-t border-line-subtle bg-rail/70 space-y-1.5 text-ink-secondary"
         >
-          <div className="text-[10px] font-mono uppercase tracking-wider text-copper-400">
-            Desglose técnico
+          <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider">
+            {showingAiSummary ? (
+              <span className="inline-flex items-center gap-1 text-copper-300">
+                <Sparkles className="w-3 h-3" />
+                Resumen IA
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-jade-300">
+                <Terminal className="w-3 h-3" />
+                Desglose local
+              </span>
+            )}
           </div>
-          {aiExplain ? (
+          {showingAiSummary && aiExplain ? (
             <div className="whitespace-pre-wrap leading-relaxed text-ink-primary">{aiExplain}</div>
-          ) : (
-            <ol className="list-decimal pl-4 space-y-1 text-ink-primary">
-              {initialExplanation?.map((step, i) => (
+          ) : showingAiSummary && initialExplanation ? (
+            <ul className="list-disc pl-4 space-y-1 text-ink-primary">
+              {initialExplanation.map((step, i) => (
                 <li key={i} className="leading-relaxed">
                   {step}
                 </li>
               ))}
-            </ol>
-          )}
+            </ul>
+          ) : localExplain ? (
+            <ul className="list-disc pl-4 space-y-1 text-ink-primary">
+              {localExplain.map((step, i) => (
+                <li key={i} className="leading-relaxed">
+                  {step}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       )}
 

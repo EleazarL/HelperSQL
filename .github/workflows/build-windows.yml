@@ -121,7 +121,7 @@ jobs:
         run: |
           $tag = $env:RELEASE_TAG
           $ver = $env:RELEASE_VERSION
-          $title = "HelperSQL v$ver (Beta) — DeepSeek API, Logos de IA y Modelos Dinámicos por Token"
+          $title = "HelperSQL v$ver (Beta) — Verificación Anti-Alucinación SQL, Memoria IA Visible y DeepSeek"
           $setupName = "HelperSQL-Setup-$ver.exe"
           $portableName = "HelperSQL-Portable-$ver.exe"
           $setupPath = "release/$setupName"
@@ -129,17 +129,18 @@ jobs:
           $checksumPath = "release/SHA256SUMS.txt"
 
           $notesBody = @(
-            "## HelperSQL v$ver — Canal Beta (DeepSeek + Logos IA + Modelos por Token)"
+            "## HelperSQL v$ver — Canal Beta (Anti-Alucinación SQL + Memoria IA Visible + DeepSeek)"
             ''
             '> **Pre-release Beta unificada:** conserva tus conexiones y sesiones, usa icono **BETA** en Windows y puedes volver a Estable (`v1.5.44`) en 1 clic desde **Actualizaciones y Notas Release**.'
             ''
             '### ¿Qué incluye esta Beta v1.6?'
-            '- **Integración oficial de DeepSeek API:** agrega soporte nativo para `api.deepseek.com` (compatible con `deepseek-chat`, `deepseek-reasoner` y modelos disponibles en tu cuenta).'
-            '- **Logos vectoriales en cada selector de IA (0 emojis):** desplegable personalizado con isotipo SVG para **OpenAI**, **DeepSeek**, **Google Gemini** y **Azure OpenAI**.'
-            '- **Selector de Modelo vacío y bloqueado hasta ingresar token:** ya no se pre-llenan modelos fijos; al pegar tu API Key (o pulsar **Cargar modelos**), HelperSQL consulta al proveedor en vivo y desbloquea únicamente los modelos reales disponibles para tu token.'
-            '- **Token sellado de solo escritura (DPAPI):** al guardar tu API Key queda sellada y oculta (no se puede ver ni editar; nunca regresa en texto plano a la UI). Incluye botón **«Agregar otro token»** y opción de eliminar para rotar credenciales en 1 clic.'
-            '- **Compatibilidad total con OpenAI GPT-5 / o3 / o4:** uso de `max_completion_tokens`, omisión de `temperature` incompatible y reintento automático ante `HTTP 400`.'
-            '- **Todo lo de v1.5 Estable incluido:** PostgreSQL/Supabase, SQL Server y MySQL, Consola SQL Local con IntelliSense y comandos `/`, Diagrama ER con iconos vectoriales y actualizador blindado con verificación SHA-256.'
+            '- **Verificación determinista anti-alucinación SQL (`Esquema verificado` / `Revisar esquema`):** cada consulta generada se valida contra tus tablas, vistas y columnas reales cargadas; si la IA inventa un nombre, HelperSQL intenta 1 autocorrección silenciosa con el esquema real y muestra el sello de verificación en la tarjeta SQL.'
+            '- **Explicaciones breves y origen claro (`Resumen IA` vs `Desglose local`):** explicaciones cortas y fáciles de leer (1 frase + 3–4 viñetas de una línea), diferenciando cuándo responde la IA y cuándo es un desglose local inmediato.'
+            '- **Controles visibles en la consola y comandos `/` ejecutables:** botones directos para **Esquema** (`/recargar`), **Memoria IA (`N/8`)** (`/contexto`) y **Limpiar** (`/limpiar`), más aviso preventivo a partir de 6 turnos para reiniciar la memoria en 1 clic.'
+            '- **Integración oficial de DeepSeek API + Logos vectoriales de IA:** soporte nativo para `api.deepseek.com` y selector con isotipos SVG para **OpenAI**, **DeepSeek**, **Google Gemini** y **Azure OpenAI**.'
+            '- **Modelos dinámicos + Bóveda sellada (DPAPI):** el selector de modelo se desbloquea con los modelos reales de tu clave y, una vez guardada, queda sellada en Windows DPAPI (solo lectura oculta, con botón **«Agregar otro token»**).'
+            '- **Compatibilidad total con OpenAI GPT-5 / o3 / o4:** soporte para `max_completion_tokens`, omisión de `temperature` incompatible y reintento automático ante `HTTP 400`.'
+            '- **Todo lo de v1.5 Estable incluido:** PostgreSQL/Supabase, SQL Server y MySQL, Consola SQL Local con IntelliSense, Diagrama ER vectorial y actualizador blindado con verificación SHA-256.'
             ''
             '---'
             ''
