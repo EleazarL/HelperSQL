@@ -56,6 +56,20 @@ describe('findRelationPath', () => {
     expect(res.joinSql).toContain('INNER JOIN [dbo].[Productos]');
   });
 
+  it('genera sintaxis idiomática para PostgreSQL (comillas dobles + LIMIT) y MySQL (backticks + LIMIT)', () => {
+    const pgRes = findRelationPath(mockTables, mockFks, 'Clientes', 'Ventas', 'postgres');
+    expect(pgRes.found).toBe(true);
+    expect(pgRes.joinSql).toContain('FROM "dbo"."Clientes"');
+    expect(pgRes.joinSql).toContain('INNER JOIN "dbo"."Ventas"');
+    expect(pgRes.joinSql).toContain('LIMIT 100');
+
+    const myRes = findRelationPath(mockTables, mockFks, 'Clientes', 'Ventas', 'mysql');
+    expect(myRes.found).toBe(true);
+    expect(myRes.joinSql).toContain('FROM `Clientes`');
+    expect(myRes.joinSql).toContain('INNER JOIN `Ventas`');
+    expect(myRes.joinSql).toContain('LIMIT 100');
+  });
+
   it('detecta cuando dos tablas no tienen relación', () => {
     const res = findRelationPath(mockTables, mockFks, 'Clientes', 'Logs');
     expect(res.found).toBe(false);

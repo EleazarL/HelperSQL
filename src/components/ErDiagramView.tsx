@@ -1,23 +1,129 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
+  Braces,
+  Calendar,
   Download,
+  Hash,
+  KeyRound,
   LayoutGrid,
+  Link2,
   Maximize,
   Network,
   Search,
+  Table2,
   TerminalSquare,
+  ToggleLeft,
+  Type,
   ZoomIn,
   ZoomOut
 } from 'lucide-react';
-import { DatabaseSchema, TableMeta } from '../types';
+import { ColumnMeta, DatabaseSchema, TableMeta } from '../types';
+import { buildSelectPreviewSql } from '../utils/sqlIntelliSense';
 
 interface ErDiagramViewProps {
   sessionId: string | null;
   sessionTitle?: string;
   schema: DatabaseSchema | null;
   schemaFilter?: string;
-  onAskInChat: (prompt: string) => void;
+  onAskInChat: (prompt: string, directSql?: string) => void;
+}
+
+type ColumnIconCategory = 'pk' | 'fk' | 'number' | 'text' | 'date' | 'bool' | 'other';
+
+function classifyColumnIcon(col: ColumnMeta): ColumnIconCategory {
+  if (col.isPrimaryKey) return 'pk';
+  if (col.isForeignKey) return 'fk';
+  const dt = (col.dataType || '').toLowerCase();
+  if (/int|serial|num|dec|float|double|real|money|bigint|smallint|tinyint/.test(dt)) return 'number';
+  if (/date|time|year|interval/.test(dt)) return 'date';
+  if (/bool|^bit\b/.test(dt)) return 'bool';
+  if (/char|text|clob|string|enum|citext/.test(dt)) return 'text';
+  return 'other';
+}
+
+/**
+ * Pure vector SVG icon glyph (11x11 coordinate box) embedded directly inside #real-er-svg
+ * so exported .svg diagrams preserve crisp Lucide-style iconography with zero emojis.
+ */
+function renderSvgColumnGlyph(category: ColumnIconCategory, x: number, y: number): React.ReactNode {
+  switch (category) {
+    case 'pk':
+      return (
+        <g transform={`translate(${x}, ${y}) scale(0.46)`} fill="none" stroke="#E59A3C" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="8" cy="15" r="4.5" />
+          <path d="m11.5 11.5 8.5-8.5" />
+          <path d="m17 6 2.5 2.5" />
+          <path d="m14.5 8.5 2 2" />
+        </g>
+      );
+    case 'fk':
+      return (
+        <g transform={`translate(${x}, ${y}) scale(0.46)`} fill="none" stroke="#34D399" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+          <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+          <line x1="8" y1="12" x2="16" y2="12" />
+        </g>
+      );
+    case 'number':
+      return (
+        <g transform={`translate(${x}, ${y}) scale(0.44)`} fill="none" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="4" y1="9" x2="20" y2="9" />
+          <line x1="4" y1="15" x2="20" y2="15" />
+          <line x1="10" y1="3" x2="8" y2="21" />
+          <line x1="16" y1="3" x2="14" y2="21" />
+        </g>
+      );
+    case 'date':
+      return (
+        <g transform={`translate(${x}, ${y}) scale(0.44)`} fill="none" stroke="#7DD3FC" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="4" width="18" height="17" rx="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </g>
+      );
+    case 'bool':
+      return (
+        <g transform={`translate(${x}, ${y}) scale(0.44)`} fill="none" stroke="#C4B5FD" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2" y="6" width="20" height="12" rx="6" />
+          <circle cx="8" cy="12" r="2.5" />
+        </g>
+      );
+    case 'text':
+      return (
+        <g transform={`translate(${x}, ${y}) scale(0.44)`} fill="none" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="4 7 4 4 20 4 20 7" />
+          <line x1="9" y1="20" x2="15" y2="20" />
+          <line x1="12" y1="4" x2="12" y2="20" />
+        </g>
+      );
+    default:
+      return (
+        <g transform={`translate(${x}, ${y}) scale(0.44)`} fill="none" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1" />
+          <path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1" />
+        </g>
+      );
+  }
+}
+
+function renderSvgTableGlyph(x: number, y: number, selected: boolean): React.ReactNode {
+  return (
+    <g
+      transform={`translate(${x}, ${y}) scale(0.5)`}
+      fill="none"
+      stroke={selected ? '#F3B462' : '#E59A3C'}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="2.5" />
+      <line x1="3" y1="9" x2="21" y2="9" />
+      <line x1="9" y1="9" x2="9" y2="21" />
+    </g>
+  );
 }
 
 type DiagramMode = 'map' | 'cards';
@@ -150,9 +256,9 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
       Math.max(1, visibleTables.length <= 2 ? visibleTables.length : Math.ceil(Math.sqrt(visibleTables.length)))
     );
 
-    const boxW = isTiny ? 180 : 208;
+    const boxW = isTiny ? 192 : 224;
     const maxColsShown = isTiny ? 5 : 6;
-    const gapX = isTiny ? 34 : 52;
+    const gapX = isTiny ? 32 : 48;
     const gapY = isTiny ? 28 : 38;
     const pad = 18;
 
@@ -210,7 +316,7 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
     );
   }
 
-  const labelOf = (t: TableMeta) => (schema.engine === 'sqlite' ? t.name : t.fullName);
+  const labelOf = (t: TableMeta) => (schema.engine === 'mysql' ? t.name : t.fullName);
   const shortNameOf = (fullName: string) => {
     const found = scopedTables.find((t) => t.fullName === fullName);
     return found ? labelOf(found) : fullName;
@@ -494,14 +600,15 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                 );
               })}
 
-              {/* Table Entity Nodes */}
+              {/* Table Entity Nodes with Professional Vector SVG Icons (0 emojis) */}
               {layout.ordered.map((t) => {
                 const pos = layout.positions.get(t.fullName);
                 if (!pos) return null;
                 const isSel = selectedTable === t.fullName;
                 const dim = Boolean(selectedTable && !connected.has(t.fullName));
                 const title = labelOf(t);
-                const maxChars = Math.floor((pos.w - 20) / 7);
+                const maxTitleChars = Math.floor((pos.w - 36) / 6.8);
+                const maxColChars = Math.floor((pos.w - 48) / 6.6);
                 return (
                   <g
                     key={t.fullName}
@@ -537,42 +644,74 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                       stroke={isSel ? '#E59A3C' : '#262932'}
                       strokeWidth="1"
                     />
+                    {renderSvgTableGlyph(pos.x + 8, pos.y + 7, isSel)}
                     <text
-                      x={pos.x + 9}
+                      x={pos.x + 25}
                       y={pos.y + 17}
-                      fontSize="11.5"
+                      fontSize="11.2"
                       fontWeight="600"
                       fill="#F3F4F6"
                       fontFamily="JetBrains Mono, Consolas, monospace"
                     >
-                      {title.length > maxChars ? `${title.slice(0, maxChars - 1)}…` : title}
+                      {title.length > maxTitleChars
+                        ? `${title.slice(0, maxTitleChars - 1)}…`
+                        : title}
                     </text>
                     {t.columns.slice(0, layout.maxColsShown).map((c, idx) => {
-                      const prefix = c.isPrimaryKey ? 'PK ' : c.isForeignKey ? 'FK ' : '· ';
+                      const cat = classifyColumnIcon(c);
+                      const rowY = pos.y + 43 + idx * 17;
                       const fill = c.isPrimaryKey
                         ? '#E59A3C'
                         : c.isForeignKey
                         ? '#34D399'
                         : '#A1A7B5';
-                      const colLabel = `${prefix}${c.name}`;
+                      const badgeText = c.isPrimaryKey ? 'PK' : c.isForeignKey ? 'FK' : null;
                       return (
-                        <text
-                          key={c.name}
-                          x={pos.x + 9}
-                          y={pos.y + 43 + idx * 17}
-                          fontSize="10.8"
-                          fill={fill}
-                          fontFamily="JetBrains Mono, Consolas, monospace"
-                        >
-                          {colLabel.length > maxChars
-                            ? `${colLabel.slice(0, maxChars - 1)}…`
-                            : colLabel}
-                        </text>
+                        <g key={c.name}>
+                          {renderSvgColumnGlyph(cat, pos.x + 8, rowY - 9)}
+                          <text
+                            x={pos.x + 24}
+                            y={rowY}
+                            fontSize="10.6"
+                            fill={fill}
+                            fontFamily="JetBrains Mono, Consolas, monospace"
+                          >
+                            {c.name.length > maxColChars
+                              ? `${c.name.slice(0, maxColChars - 1)}…`
+                              : c.name}
+                          </text>
+                          {badgeText && (
+                            <g>
+                              <rect
+                                x={pos.x + pos.w - 26}
+                                y={rowY - 9.5}
+                                width={19}
+                                height={12}
+                                rx={3}
+                                fill={c.isPrimaryKey ? '#2A2117' : '#112921'}
+                                stroke={c.isPrimaryKey ? '#E59A3C' : '#34D399'}
+                                strokeOpacity={0.55}
+                                strokeWidth={0.8}
+                              />
+                              <text
+                                x={pos.x + pos.w - 16.5}
+                                y={rowY - 0.5}
+                                textAnchor="middle"
+                                fontSize="8"
+                                fontWeight="700"
+                                fill={c.isPrimaryKey ? '#E59A3C' : '#34D399'}
+                                fontFamily="JetBrains Mono, Consolas, monospace"
+                              >
+                                {badgeText}
+                              </text>
+                            </g>
+                          )}
+                        </g>
                       );
                     })}
                     {t.columns.length > layout.maxColsShown && (
                       <text
-                        x={pos.x + 9}
+                        x={pos.x + 10}
                         y={pos.y + 43 + layout.maxColsShown * 17}
                         fontSize="10"
                         fill="#6E7485"
@@ -611,8 +750,9 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                 } ${dim ? 'opacity-40' : 'opacity-100'}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-semibold text-ink-primary truncate">
-                    {labelOf(t)}
+                  <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-ink-primary truncate">
+                    <Table2 className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+                    <span className="truncate">{labelOf(t)}</span>
                   </span>
                   <span className="text-[10px] font-mono text-ink-muted shrink-0 tabular-nums">
                     {t.columns.length} cols
@@ -624,13 +764,18 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                     .map((c) => (
                       <span
                         key={c.name}
-                        className={`px-1.5 py-0.5 rounded font-mono text-[10px] ${
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] ${
                           c.isPrimaryKey
                             ? 'bg-copper-500/15 text-copper-300 border border-copper-500/35'
                             : 'bg-jade-500/15 text-jade-300 border border-jade-500/35'
                         }`}
                       >
-                        {c.isPrimaryKey ? 'PK' : 'FK'} {c.name}
+                        {c.isPrimaryKey ? (
+                          <KeyRound className="w-2.5 h-2.5 shrink-0" />
+                        ) : (
+                          <Link2 className="w-2.5 h-2.5 shrink-0" />
+                        )}
+                        {c.name}
                       </span>
                     ))}
                 </div>
@@ -650,7 +795,8 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                         key={`i-${i}`}
                         className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-code border border-line-subtle text-copper-300 font-mono"
                       >
-                        ← {shortNameOf(fk.fromFullName)}
+                        <ArrowLeft className="w-2.5 h-2.5" />
+                        {shortNameOf(fk.fromFullName)}
                       </span>
                     ))}
                   </div>
@@ -661,15 +807,17 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
         </div>
       )}
 
-      {/* Compact Inspector Footer */}
+      {/* Compact Inspector Footer + Vector Icon Legend */}
       <div className="px-3 py-2 rounded-lg bg-panel border border-line-subtle flex flex-wrap items-center justify-between gap-2 shrink-0">
         {selectedTable ? (
           <>
             <div className="min-w-0 flex-1">
-              <div className="text-ink-secondary truncate">
-                Tabla:{' '}
-                <strong className="font-mono text-copper-300">{shortNameOf(selectedTable)}</strong>
-                <span className="text-ink-muted font-mono ml-1.5">
+              <div className="text-ink-secondary truncate inline-flex items-center gap-1.5 max-w-full">
+                <Table2 className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+                <strong className="font-mono text-copper-300 truncate">
+                  {shortNameOf(selectedTable)}
+                </strong>
+                <span className="text-ink-muted font-mono shrink-0">
                   ({selectedRelations.length} relación{selectedRelations.length === 1 ? '' : 'es'})
                 </span>
               </div>
@@ -690,11 +838,13 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
                 Limpiar
               </button>
               <button
-                onClick={() =>
+                onClick={() => {
+                  const found = scopedTables.find((t) => t.fullName === selectedTable);
                   onAskInChat(
-                    `Explícame las relaciones de la tabla ${shortNameOf(selectedTable)} y muéstrame una consulta ejemplo`
-                  )
-                }
+                    `Explícame las relaciones de la tabla ${shortNameOf(selectedTable)} y muéstrame una consulta ejemplo`,
+                    found ? buildSelectPreviewSql(found, schema.engine, 50) : undefined
+                  );
+                }}
                 className="px-2.5 py-1 rounded-md bg-copper-500 hover:bg-copper-400 text-canvas font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <TerminalSquare className="w-3 h-3" />
@@ -703,9 +853,34 @@ export const ErDiagramView: React.FC<ErDiagramViewProps> = ({
             </div>
           </>
         ) : (
-          <span className="text-[11px] font-mono text-ink-muted">
-            Clic en una tabla para resaltar sus FKs · Arrastra para mover · Ctrl+Rueda para zoom.
-          </span>
+          <div className="w-full flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-ink-muted">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1 text-copper-300">
+                <KeyRound className="w-3 h-3" /> PK
+              </span>
+              <span className="inline-flex items-center gap-1 text-jade-300">
+                <Link2 className="w-3 h-3" /> FK
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Hash className="w-3 h-3 text-slate-400" /> Num
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Type className="w-3 h-3 text-ink-secondary" /> Texto
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="w-3 h-3 text-sky-300" /> Fecha
+              </span>
+              <span className="hidden md:inline-flex items-center gap-1">
+                <ToggleLeft className="w-3 h-3 text-violet-300" /> Bool
+              </span>
+              <span className="hidden lg:inline-flex items-center gap-1">
+                <Braces className="w-3 h-3 text-ink-secondary" /> Otros
+              </span>
+            </div>
+            <span className="truncate">
+              Clic en tabla resalta FKs · Arrastra para mover · Ctrl+Rueda zoom
+            </span>
+          </div>
         )}
       </div>
     </div>

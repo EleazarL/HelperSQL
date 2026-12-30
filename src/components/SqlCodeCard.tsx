@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDownToLine,
   BookOpen,
   Check,
   Copy,
@@ -28,8 +29,11 @@ interface SqlCodeCardProps {
   fontSize?: number;
   isFavorite: boolean;
   initialExplanation?: string[];
+  autoExecute?: boolean;
+  hasApiKey?: boolean;
   onOpenKeyword: (kw: string) => void;
   onToggleFavorite: (title: string, sql: string) => void;
+  onLoadInConsole?: (sql: string) => void;
   onFixWithAi?: (failedSql: string, sqlError: string) => void;
 }
 
@@ -46,8 +50,11 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   fontSize = 13,
   isFavorite,
   initialExplanation,
+  autoExecute = false,
+  hasApiKey = false,
   onOpenKeyword,
   onToggleFavorite,
+  onLoadInConsole,
   onFixWithAi
 }) => {
   const [running, setRunning] = useState(false);
@@ -57,6 +64,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   const [aiExplain, setAiExplain] = useState<string | null>(null);
   const [explaining, setExplaining] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
+  const didAutoRunRef = useRef(false);
 
   const lineCount = useMemo(() => Math.max(1, sql.split(/\r?\n/).length), [sql]);
   const readOnlyCheck = useMemo(() => checkReadOnlySqlLexical(sql), [sql]);
@@ -112,6 +120,13 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
       setRunning(false);
     }
   };
+
+  useEffect(() => {
+    if (autoExecute && isExecutableReadOnly && !didAutoRunRef.current) {
+      didAutoRunRef.current = true;
+      handleRun();
+    }
+  }, [autoExecute, isExecutableReadOnly]);
 
   const handleCopy = async () => {
     try {
@@ -248,18 +263,30 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
             ? 'Copiar SQL'
             : 'Copiar para tu consola / SSMS'}
         </button>
-        <button
-          onClick={handleExplain}
-          disabled={explaining}
-          className="px-2.5 py-1 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary inline-flex items-center gap-1 cursor-pointer transition-colors"
-        >
-          {explaining ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-copper-400" />
-          ) : (
-            <BookOpen className="w-3.5 h-3.5 text-copper-400" />
-          )}
-          Explicar
-        </button>
+        {onLoadInConsole && isExecutableReadOnly && (
+          <button
+            onClick={() => onLoadInConsole(sql)}
+            title="Cargar esta consulta en la consola inferior para ajustarla con autocompletado"
+            className="px-2.5 py-1 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary inline-flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            <ArrowDownToLine className="w-3.5 h-3.5 text-jade-400" />
+            A consola
+          </button>
+        )}
+        {(hasApiKey || (initialExplanation && initialExplanation.length > 0)) && (
+          <button
+            onClick={handleExplain}
+            disabled={explaining}
+            className="px-2.5 py-1 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary inline-flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            {explaining ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-copper-400" />
+            ) : (
+              <BookOpen className="w-3.5 h-3.5 text-copper-400" />
+            )}
+            Explicar
+          </button>
+        )}
         <button
           onClick={() => onToggleFavorite(title, sql)}
           title={isFavorite ? 'Quitar del Recetario (Mis favoritos)' : 'Guardar como receta en Mis favoritos'}

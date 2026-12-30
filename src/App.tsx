@@ -19,6 +19,7 @@ import { SchemaView } from './components/SchemaView';
 import { SessionBar } from './components/SessionBar';
 import { SettingsTab, SettingsView } from './components/SettingsView';
 import { TitleBar } from './components/TitleBar';
+import { UpdateLockOverlay } from './components/UpdateLockOverlay';
 import { UpdatesView } from './components/UpdatesView';
 import {
   AppSettings,
@@ -26,7 +27,8 @@ import {
   ChatSession,
   DatabaseSchema,
   SqlConnectionConfig,
-  UpdateCheckResult
+  UpdateCheckResult,
+  UpdateProgressState
 } from './types';
 
 export const App: React.FC = () => {
@@ -40,10 +42,22 @@ export const App: React.FC = () => {
   const [newSessionTab, setNewSessionTab] = useState<NewSessionModalTab | undefined>(undefined);
   const [activeKeyword, setActiveKeyword] = useState<string | null>(null);
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
-  const [appVersion, setAppVersion] = useState('1.2.0');
+  const [appVersion, setAppVersion] = useState('1.5.0');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateState, setUpdateState] = useState<UpdateProgressState>({
+    active: false,
+    phase: 'idle',
+    percent: 0
+  });
+
+  const isUpdateLocked =
+    updateState.active &&
+    (updateState.phase === 'downloading' ||
+      updateState.phase === 'verifying' ||
+      updateState.phase === 'installing');
 
   const openNewSessionModal = (tab?: NewSessionModalTab) => {
+    if (isUpdateLocked) return;
     setNewSessionTab(tab);
     setNewSessionOpen(true);
   };
@@ -79,11 +93,17 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const boot = async () => {
-      const [loaded, ver] = await Promise.all([
+      const [loaded, ver, initialUpdState] = await Promise.all([
         window.helperSql.getSettings(),
-        window.helperSql.getAppVersion()
+        window.helperSql.getAppVersion(),
+        window.helperSql.getUpdateState().catch(() => ({
+          active: false,
+          phase: 'idle' as const,
+          percent: 0
+        }))
       ]);
       setAppVersion(ver);
+      setUpdateState(initialUpdState);
 
       let next = loaded;
       if (next.chats.length === 0 && next.activeConnectionId) {
@@ -121,11 +141,19 @@ export const App: React.FC = () => {
     const unsubUpdate = window.helperSql.onUpdateAvailable((info) => {
       setUpdateInfo(info);
     });
+    const unsubUpdateState = window.helperSql.onUpdateState((st) => {
+      setUpdateState(st);
+      if (st.active) {
+        setNewSessionOpen(false);
+        setActiveKeyword(null);
+      }
+    });
     const unsubOpenUpdates = window.helperSql.onOpenUpdatesView(() => {
       setActiveView('updates');
     });
     return () => {
       unsubUpdate();
+      unsubUpdateState();
       unsubOpenUpdates();
     };
   }, []);
@@ -238,89 +266,6 @@ export const App: React.FC = () => {
     await persistSettings(next);
     if (activeView === 'settings' || activeView === 'learn' || activeView === 'dba') {
       setActiveView('chat');
-    }
-  };
-
-  const handleAddSqliteFiles = async (files: Array<{ name: string; filePath: string }>) => {
-    let nextConns = [...settings.connections];
-    let nextSessions = [...settings.chats];
-    let lastSessionId = settings.activeChatId;
-    let lastConnId = settings.activeConnectionId;
-
-    for (const file of files) {
-      let existing = nextConns.find(
-        (c) => c.engine === 'sqlite' && c.filePath?.toLowerCase() === file.filePath.toLowerCase()
-      );
-      if (!existing) {
-        existing = {
-          id: `conn-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-          name: file.name.replace(/\.(db|sqlite|sqlite3|db3)$/i, ''),
-          engine: 'sqlite',
-          server: '',
-          port: 0,
-          database: file.name,
-          authMode: 'sql',
-          username: '',
-          encrypt: false,
-          trustServerCertificate: false,
-          filePath: file.filePath
-        } as SqlConnectionConfig;
-        nextConns.push(existing);
-      }
-
-      const intermediate: AppSettings = {
-        ...settings,
-        connections: nextConns,
-        chats: nextSessions,
-        activeChatId: lastSessionId,
-        activeConnectionId: existing.id
-      };
-      await window.helperSql.saveSettings(intermediate);
-
-      const schema = await window.helperSql.connect(existing.id);
-      setSchemasByConn((prev) => ({ ...prev, [existing!.id]: schema }));
-
-      const existingSession = nextSessions.find((c) => c.connectionId === existing!.id);
-      if (existingSession) {
-        nextSessions = nextSessions.map((c) =>
-          c.id === existingSession.id ? { ...c, isOpen: true } : c
-        );
-        lastSessionId = existingSession.id;
-      } else {
-        const session: ChatSession = {
-          id: `sess-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-          title: existing.name,
-          connectionId: existing.id,
-          isOpen: true,
-          messages: [],
-          aiHistory: [],
-          createdAt: new Date().toISOString()
-        };
-        nextSessions.push(session);
-        lastSessionId = session.id;
-      }
-      lastConnId = existing.id;
-    }
-
-    await persistSettings({
-      ...settings,
-      connections: nextConns,
-      chats: nextSessions,
-      activeChatId: lastSessionId,
-      activeConnectionId: lastConnId
-    });
-    if (activeView === 'settings' || activeView === 'learn' || activeView === 'dba') {
-      setActiveView('chat');
-    }
-  };
-
-  const handleQuickSqliteFile = async () => {
-    const res = await window.helperSql.pickSqliteFile();
-    if (res.canceled || res.files.length === 0) return;
-    try {
-      await handleAddSqliteFiles(res.files);
-    } catch (err) {
-      setConnectError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -471,9 +416,15 @@ export const App: React.FC = () => {
     setSettings(updated);
   };
 
-  const handleAskInChat = (prompt: string) => {
+  const handleToggleChatAi = async (enabled: boolean) => {
+    if (!settings) return;
+    await persistSettings({ ...settings, chatAiEnabled: enabled });
+  };
+
+  const handleAskInChat = (prompt: string, directSql?: string) => {
     setActiveView('chat');
-    setPendingPrompt(prompt);
+    const useAi = Boolean(settings.ai.apiKey?.trim() && settings.chatAiEnabled !== false);
+    setPendingPrompt(!useAi && directSql ? directSql : prompt);
   };
 
   const mainNavItems: Array<{ id: AppView; label: string; icon: React.ReactNode; soon?: boolean }> = [
@@ -500,6 +451,7 @@ export const App: React.FC = () => {
         schema={activeSchema}
         connecting={connecting}
         updateInfo={updateInfo}
+        updateLocked={isUpdateLocked}
         onOpenUpdates={handleOpenUpdates}
         onOpenNewSession={() => openNewSessionModal()}
         onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
@@ -527,9 +479,14 @@ export const App: React.FC = () => {
             return (
               <button
                 key={item.id}
-                onClick={() => setActiveView(item.id)}
+                disabled={isUpdateLocked}
+                onClick={() => {
+                  if (!isUpdateLocked) setActiveView(item.id);
+                }}
                 title={item.label}
-                className={`relative w-full h-9 flex items-center justify-center cursor-pointer transition-colors ${
+                className={`relative w-full h-9 flex items-center justify-center transition-colors ${
+                  isUpdateLocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                } ${
                   active
                     ? 'text-copper-400'
                     : item.soon
@@ -564,7 +521,10 @@ export const App: React.FC = () => {
 
           {/* Notification Bell -> Direct to Updates & Release Notes */}
           <button
-            onClick={handleOpenUpdates}
+            disabled={isUpdateLocked}
+            onClick={() => {
+              if (!isUpdateLocked) handleOpenUpdates();
+            }}
             title={
               updateInfo?.hasUpdate
                 ? `¡Nueva actualización v${updateInfo.latestVersion} disponible! — Ver notas`
@@ -572,7 +532,9 @@ export const App: React.FC = () => {
                 ? `Novedades de v${appVersion} — Ver Notas de Release`
                 : 'Notificaciones, Actualizaciones y Notas Release'
             }
-            className={`relative w-full h-9 flex items-center justify-center cursor-pointer transition-colors ${
+            className={`relative w-full h-9 flex items-center justify-center transition-colors ${
+              isUpdateLocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+            } ${
               activeView === 'updates'
                 ? 'text-copper-400'
                 : updateInfo?.hasUpdate
@@ -605,9 +567,14 @@ export const App: React.FC = () => {
 
           {/* Settings (IA, Chat & General) */}
           <button
-            onClick={() => handleOpenSettings(settingsTab)}
+            disabled={isUpdateLocked}
+            onClick={() => {
+              if (!isUpdateLocked) handleOpenSettings(settingsTab);
+            }}
             title="Configuración (IA, Chat y General)"
-            className={`relative w-full h-9 flex items-center justify-center cursor-pointer transition-colors ${
+            className={`relative w-full h-9 flex items-center justify-center transition-colors ${
+              isUpdateLocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+            } ${
               activeView === 'settings'
                 ? 'text-copper-400'
                 : 'text-ink-muted hover:text-ink-primary'
@@ -649,7 +616,7 @@ export const App: React.FC = () => {
               schema={activeSchema}
               onOpenNewSession={openNewSessionModal}
               onOpenAiSettings={() => handleOpenSettings('ai')}
-              onQuickSqliteFile={handleQuickSqliteFile}
+              onToggleChatAi={handleToggleChatAi}
               onUpdateActiveSession={handleUpdateActiveSession}
               onOpenKeyword={handleOpenKeyword}
               onToggleFavorite={handleToggleFavorite}
@@ -695,6 +662,7 @@ export const App: React.FC = () => {
             <UpdatesView
               appVersion={appVersion}
               updateInfo={updateInfo}
+              updateState={updateState}
               autoUpdate={Boolean(settings.autoUpdate)}
               includeBetaUpdates={Boolean(settings.includeBetaUpdates)}
               onToggleAutoUpdate={handleToggleAutoUpdate}
@@ -733,8 +701,9 @@ export const App: React.FC = () => {
         onSaveConnectionAndOpenSession={handleSaveConnectionAndOpenSession}
         onCreateChatFromConnection={handleCreateSessionFromConnection}
         onDeleteConnection={handleDeleteConnection}
-        onAddSqliteFiles={handleAddSqliteFiles}
       />
+
+      <UpdateLockOverlay state={updateState} />
     </div>
   );
 };

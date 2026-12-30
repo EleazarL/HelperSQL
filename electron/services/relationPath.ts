@@ -47,19 +47,26 @@ export function buildJoinSql(
 
   const formatTable = (fullName: string) => {
     const [schema, table] = fullName.includes('.') ? fullName.split('.') : ['dbo', fullName];
-    if (engine === 'sqlite') {
-      return `"${table}"`;
+    if (engine === 'postgres') {
+      return `"${schema}"."${table}"`;
+    }
+    if (engine === 'mysql') {
+      return `\`${table}\``;
     }
     return `[${schema}].[${table}]`;
   };
 
-  const formatCol = (col: string) => (engine === 'sqlite' ? `"${col}"` : `[${col}]`);
+  const formatCol = (col: string) => {
+    if (engine === 'postgres') return `"${col}"`;
+    if (engine === 'mysql') return `\`${col}\``;
+    return `[${col}]`;
+  };
 
   const a0 = getAlias(startFullName);
-  const lines =
-    engine === 'sqlite'
-      ? [`SELECT ${a0}.*`, `FROM ${formatTable(startFullName)} AS ${a0}`]
-      : [`SELECT TOP 100 ${a0}.*`, `FROM ${formatTable(startFullName)} AS ${a0}`];
+  const usesLimit = engine === 'postgres' || engine === 'mysql';
+  const lines = usesLimit
+    ? [`SELECT ${a0}.*`, `FROM ${formatTable(startFullName)} AS ${a0}`]
+    : [`SELECT TOP 100 ${a0}.*`, `FROM ${formatTable(startFullName)} AS ${a0}`];
 
   for (const edge of edges) {
     const aFrom = getAlias(edge.from);
@@ -70,7 +77,7 @@ export function buildJoinSql(
     lines.push(`INNER JOIN ${formatTable(edge.to)} AS ${aTo} ON ${aFrom}.${leftCol} = ${aTo}.${rightCol}`);
   }
 
-  if (engine === 'sqlite') {
+  if (usesLimit) {
     lines.push('LIMIT 100');
   }
 

@@ -1,11 +1,10 @@
 export type AuthMode = 'sql' | 'ntlm';
-export type DbEngine = 'sqlserver' | 'sqlite';
+export type DbEngine = 'sqlserver' | 'postgres' | 'mysql';
 
 export interface SqlConnectionConfig {
   id: string;
   name: string;
   engine: DbEngine;
-  // SQL Server fields
   server: string;
   port: number;
   instanceName?: string;
@@ -16,8 +15,6 @@ export interface SqlConnectionConfig {
   domain?: string;
   encrypt: boolean;
   trustServerCertificate: boolean;
-  // SQLite field
-  filePath?: string;
 }
 
 export type AiProvider = 'openai' | 'azure' | 'gemini';
@@ -117,11 +114,14 @@ export interface StoredChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  mode?: 'local' | 'ai' | 'command';
   sql?: string;
   sqlTitle?: string;
+  autoExecute?: boolean;
   explanation?: string[];
   candidateTables?: string[];
   schemaTable?: TableMeta;
+  tableList?: Array<{ fullName: string; label: string; columns: number; rowCount: number; fks: number }>;
   relationChain?: string[];
   searchHits?: Array<{ kind: string; location: string; info: string }>;
   openViewAction?: { label: string; view: string; dbaTab?: string };
@@ -175,7 +175,31 @@ export interface UpdateCheckResult {
   releaseNotes: string;
   downloadUrl?: string;
   assetName?: string;
+  checksumUrl?: string;
+  expectedSize?: number;
   isPortable: boolean;
+  error?: string;
+}
+
+export type UpdatePhase =
+  | 'idle'
+  | 'downloading'
+  | 'verifying'
+  | 'installing'
+  | 'portable_ready'
+  | 'error';
+
+export interface UpdateProgressState {
+  active: boolean;
+  phase: UpdatePhase;
+  percent: number;
+  targetVersion?: string;
+  assetName?: string;
+  isPortable?: boolean;
+  receivedBytes?: number;
+  totalBytes?: number;
+  verifiedSha256?: boolean;
+  message?: string;
   error?: string;
 }
 
@@ -204,6 +228,7 @@ export interface AppSettings {
   includeBetaUpdates: boolean;
   lastSeenReleaseVersion: string;
   chatFontSize: number;
+  chatAiEnabled: boolean;
   maxRows: number;
   queryTimeoutSec: number;
   learnedKeywords: string[];

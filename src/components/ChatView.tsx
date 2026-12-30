@@ -1,17 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
   ChevronRight,
+  Columns3,
   Database,
-  FileCode2,
-  FolderOpen,
+  Eye,
   KeyRound,
+  Link2,
   Loader2,
-  Lock,
-  Mic,
-  MicOff,
-  Send,
-  Server
+  Play,
+  Search,
+  Server,
+  Slash,
+  Sparkles,
+  Table2,
+  Terminal
 } from 'lucide-react';
+import { checkReadOnlySqlLexical } from '../../electron/services/sqlLexicalCheck';
 import {
   AppSettings,
   ChatMessage,
@@ -19,9 +24,19 @@ import {
   ChatTurn,
   DatabaseSchema
 } from '../types';
+import {
+  buildSelectPreviewSql,
+  formatTableRef,
+  getScopedTables
+} from '../utils/sqlIntelliSense';
+import {
+  isDirectSqlStatement,
+  runLocalSlashCommand
+} from '../utils/sqlLocalCommands';
 import { BrandMark } from './BrandMark';
 import { NewSessionModalTab } from './NewChatModal';
 import { SqlCodeCard } from './SqlCodeCard';
+import { SqlConsoleInput } from './SqlConsoleInput';
 
 interface ChatViewProps {
   settings: AppSettings;
@@ -29,7 +44,7 @@ interface ChatViewProps {
   schema: DatabaseSchema | null;
   onOpenNewSession: (tab?: NewSessionModalTab) => void;
   onOpenAiSettings: () => void;
-  onQuickSqliteFile: () => void;
+  onToggleChatAi: (enabled: boolean) => void;
   onUpdateActiveSession: (updater: (session: ChatSession) => ChatSession) => void;
   onOpenKeyword: (kw: string) => void;
   onToggleFavorite: (title: string, sql: string) => void;
@@ -43,7 +58,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   schema,
   onOpenNewSession,
   onOpenAiSettings,
-  onQuickSqliteFile,
+  onToggleChatAi,
   onUpdateActiveSession,
   onOpenKeyword,
   onToggleFavorite,
@@ -54,27 +69,36 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [recentTables, setRecentTables] = useState<string[]>([]);
+  const [commandHistory, setCommandHistory] = useState<string[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const liveAutoExecIdsRef = useRef<Set<string>>(new Set());
 
   const hasApiKey = Boolean(settings.ai.apiKey?.trim());
-  const canChat = Boolean(activeSession && schema && hasApiKey);
+  const aiEnabled = hasApiKey && settings.chatAiEnabled !== false;
+  const activeMode: 'local' | 'ai' = aiEnabled ? 'ai' : 'local';
+  const canUseConsole = Boolean(activeSession && schema);
 
   const messages = activeSession?.messages || [];
   const aiHistory = activeSession?.aiHistory || [];
-  const scopedTables = schema
-    ? activeSession?.schemaFilter
-      ? schema.tables.filter(
-          (t) => t.schema.toLowerCase() === activeSession.schemaFilter?.toLowerCase()
-        )
-      : schema.tables
-    : [];
-  const scopedTableSet = new Set(scopedTables.map((t) => t.fullName));
-  const scopedFkCount = schema
-    ? schema.foreignKeys.filter(
-        (fk) => scopedTableSet.has(fk.fromFullName) && scopedTableSet.has(fk.toFullName)
-      ).length
-    : 0;
+  const scopedTables = useMemo(
+    () => getScopedTables(schema, activeSession?.schemaFilter),
+    [schema, activeSession?.schemaFilter]
+  );
+  const scopedTableSet = useMemo(
+    () => new Set(scopedTables.map((t) => t.fullName)),
+    [scopedTables]
+  );
+  const scopedFkCount = useMemo(
+    () =>
+      schema
+        ? schema.foreignKeys.filter(
+            (fk) => scopedTableSet.has(fk.fromFullName) && scopedTableSet.has(fk.toFullName)
+          ).length
+        : 0,
+    [schema, scopedTableSet]
+  );
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -84,18 +108,33 @@ export const ChatView: React.FC<ChatViewProps> = ({
     if (pendingPrompt) {
       const prompt = pendingPrompt;
       onConsumePendingPrompt?.();
-      if (canChat) {
+      if (canUseConsole) {
         setInput(prompt);
       }
     }
-  }, [pendingPrompt, canChat]);
+  }, [pendingPrompt, canUseConsole]);
 
-  const pushMsg = (msg: Omit<ChatMessage, 'id'>) => {
+  const rememberUsedTables = (sqlText: string) => {
+    if (!scopedTables.length) return;
+    const lower = sqlText.toLowerCase();
+    const matched = scopedTables
+      .filter((t) => lower.includes(t.name.toLowerCase()))
+      .map((t) => t.fullName);
+    if (matched.length > 0) {
+      setRecentTables((prev) => {
+        const merged = [...matched, ...prev.filter((x) => !matched.includes(x))];
+        return merged.slice(0, 12);
+      });
+    }
+  };
+
+  const pushMsg = (msg: Omit<ChatMessage, 'id'>, autoRunNow = false) => {
     if (!activeSession) return;
-    const item: ChatMessage = {
-      ...msg,
-      id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-    };
+    const id = `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (autoRunNow) {
+      liveAutoExecIdsRef.current.add(id);
+    }
+    const item: ChatMessage = { ...msg, id };
     onUpdateActiveSession((session) => ({
       ...session,
       messages: [...session.messages, item]
@@ -104,10 +143,79 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const handleSend = async (rawText?: string) => {
     const text = (rawText ?? input).trim();
-    if (!text || busy || !activeSession || !schema || !hasApiKey) return;
+    if (!text || busy || !activeSession || !schema) return;
     setInput('');
+    setCommandHistory((prev) =>
+      prev[prev.length - 1] === text ? prev : [...prev.slice(-30), text]
+    );
 
-    pushMsg({ role: 'user', text });
+    // 1. Local "/" Slash Commands (instant, 0 tokens, works in BOTH modes!)
+    if (text.startsWith('/')) {
+      const outcome = await runLocalSlashCommand(text, schema, {
+        schemaFilter: activeSession.schemaFilter,
+        findRelations: (a, b) => window.helperSql.findRelations(activeSession.connectionId, a, b)
+      });
+      if (outcome.clearChat) {
+        onUpdateActiveSession((session) => ({ ...session, messages: [], aiHistory: [] }));
+        return;
+      }
+      if (outcome.handled && outcome.reply) {
+        pushMsg({ role: 'user', mode: 'command', text });
+        if (outcome.reply.sql) rememberUsedTables(outcome.reply.sql);
+        pushMsg(outcome.reply, Boolean(outcome.reply.autoExecute));
+        return;
+      }
+    }
+
+    // 2. Direct SQL execution (ALWAYS in SQL Local mode, or when user writes SELECT/WITH directly in AI mode)
+    const directSql = isDirectSqlStatement(text);
+    const lexicalCheck = checkReadOnlySqlLexical(text);
+
+    if (activeMode === 'local' || directSql) {
+      pushMsg({ role: 'user', mode: 'local', text });
+
+      if (directSql && lexicalCheck.allowed) {
+        rememberUsedTables(text);
+        pushMsg(
+          {
+            role: 'assistant',
+            mode: 'local',
+            text: `Ejecutando consulta local en ${schema.database} (Solo lectura):`,
+            sql: text,
+            sqlTitle: 'Consulta SQL Local',
+            autoExecute: true
+          },
+          true
+        );
+        return;
+      }
+
+      if (!lexicalCheck.allowed) {
+        pushMsg({
+          role: 'assistant',
+          mode: 'local',
+          text:
+            `Bloqueado por Modo Solo Lectura: ${lexicalCheck.reason || 'Solo se permiten consultas SELECT / WITH.'}\n\n` +
+            `En la consola local de HelperSQL solo puedes ejecutar consultas de lectura (sin INSERT, UPDATE, DELETE ni edición de registros).`
+        });
+        return;
+      }
+
+      // In local mode and user typed plain text (not /command and not SQL)
+      pushMsg({
+        role: 'assistant',
+        mode: 'local',
+        text:
+          `Estás en Modo SQL Local (0 tokens).\n` +
+          `• Escribe una consulta SELECT (usa Tab para autocompletar tablas, columnas y JOINs).\n` +
+          `• O usa comandos rápidos como /tablas, /buscar <texto>, /ver <tabla>, /top <tabla> o /join <tablaA> <tablaB>.\n` +
+          `• Si deseas preguntar en lenguaje natural, activa el botón «IA» en la barra superior.`
+      });
+      return;
+    }
+
+    // 3. Cloud AI Mode (only when user has API Key AND AI switch is ON)
+    pushMsg({ role: 'user', mode: 'ai', text });
 
     setBusy(true);
     try {
@@ -126,12 +234,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
       const aiMsg: ChatMessage = {
         id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         role: 'assistant',
+        mode: 'ai',
         text: reply.message,
         sql: reply.sql,
         sqlTitle: reply.title || 'Consulta SQL',
         explanation: reply.explanation,
         candidateTables: reply.needsClarification ? reply.candidateTables : undefined
       };
+      if (reply.sql) rememberUsedTables(reply.sql);
       onUpdateActiveSession((session) => ({
         ...session,
         messages: [...session.messages, aiMsg],
@@ -140,6 +250,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     } catch (err) {
       pushMsg({
         role: 'assistant',
+        mode: 'ai',
         text: `Error al consultar la IA: ${err instanceof Error ? err.message : String(err)}`
       });
     } finally {
@@ -159,6 +270,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       );
       pushMsg({
         role: 'assistant',
+        mode: 'ai',
         text: fixed.message,
         sql: fixed.sql,
         sqlTitle: fixed.title || 'Consulta corregida',
@@ -167,6 +279,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     } catch (err) {
       pushMsg({
         role: 'assistant',
+        mode: 'ai',
         text: `No se pudo corregir con IA: ${err instanceof Error ? err.message : String(err)}`
       });
     } finally {
@@ -175,7 +288,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   const toggleVoice = () => {
-    if (!canChat) return;
+    if (!canUseConsole || activeMode !== 'ai') return;
     if (listening) {
       recognitionRef.current?.stop();
       setListening(false);
@@ -222,29 +335,59 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   const chatFontSize = settings.chatFontSize || 13;
+  const firstTableObj = scopedTables[0];
+  const secondTableObj = scopedTables[1];
+  const firstTableRef = firstTableObj && schema ? formatTableRef(firstTableObj, schema.engine) : 'tabla';
+  const secondTableRef = secondTableObj && schema ? formatTableRef(secondTableObj, schema.engine) : 'otra_tabla';
 
-  const firstTable = scopedTables[0]?.name || 'Clientes';
-  const secondTable = scopedTables[1]?.name || 'Pedidos';
   const naturalSuggestions = [
-    `Muéstrame los primeros 20 registros de ${firstTable}`,
+    `Muéstrame los primeros 20 registros de ${firstTableObj?.name || 'Clientes'}`,
     `¿Cuántos registros tiene cada tabla de esta base de datos?`,
-    `Haz un resumen relacionando ${firstTable} con ${secondTable}`
+    `Haz un resumen relacionando ${firstTableObj?.name || 'Clientes'} con ${secondTableObj?.name || 'Pedidos'}`
   ];
 
-  const inputPlaceholder = !activeSession
-    ? 'Abre o crea una sesión para usar el chat...'
-    : !hasApiKey
-    ? 'Configura tu API Key de IA para activar el chat...'
-    : !schema
-    ? 'Conectando base de datos de esta sesión...'
-    : listening
-    ? 'Escuchando...'
-    : 'Escribe tu consulta en español...';
+  const localQuickCommands = schema
+    ? [
+        { label: '/tablas', detail: 'Listar todas las tablas', value: '/tablas', runNow: true },
+        ...(firstTableObj
+          ? [
+              {
+                label: `/top ${firstTableObj.name} 20`,
+                detail: 'Vista previa en vivo',
+                value: `/top ${firstTableRef} 20`,
+                runNow: true
+              },
+              {
+                label: `/ver ${firstTableObj.name}`,
+                detail: 'Columnas, PK y FKs',
+                value: `/ver ${firstTableRef}`,
+                runNow: true
+              },
+              {
+                label: `SELECT * FROM ${firstTableRef}`,
+                detail: 'Cargar en consola con IntelliSense',
+                value: buildSelectPreviewSql(firstTableObj, schema.engine, 50),
+                runNow: false
+              }
+            ]
+          : []),
+        ...(firstTableObj && secondTableObj
+          ? [
+              {
+                label: `/join ${firstTableObj.name} ${secondTableObj.name}`,
+                detail: 'Calcular JOIN por FK',
+                value: `/join ${firstTableRef} ${secondTableRef}`,
+                runNow: true
+              }
+            ]
+          : [])
+      ]
+    : [];
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-canvas">
-      {/* Compact Session Telemetry Strip */}
-      <div className="px-3 py-1.5 border-b border-line-subtle bg-rail/70 flex items-center justify-between gap-2 text-[11px] shrink-0">
+      {/* Compact Session Telemetry + SQL Local / IA Mode Switch */}
+      <div className="px-3 py-1.5 border-b border-line-subtle bg-rail/70 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
         <div className="text-ink-secondary truncate font-mono text-[11px] tabular-nums">
           {schema ? (
             <span>
@@ -256,25 +399,65 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <span>Sin sesión activa</span>
           )}
         </div>
+
         <div className="flex items-center gap-1.5 shrink-0">
-          {!hasApiKey && (
+          {/* Interactive SQL Local <-> AI Toggle Switch */}
+          <div
+            role="group"
+            aria-label="Modo de consola"
+            className="inline-flex items-center rounded-md bg-code border border-line-subtle p-0.5"
+          >
             <button
-              onClick={onOpenAiSettings}
-              className="text-[10px] font-mono px-2 py-0.5 rounded bg-copper-500/15 border border-copper-500/40 text-copper-300 hover:bg-copper-500/25 inline-flex items-center gap-1 cursor-pointer transition-colors"
+              type="button"
+              onClick={() => onToggleChatAi(false)}
+              title="Modo Consola SQL Local (0 tokens): SELECT, autocompletado y comandos /"
+              className={`px-2 py-0.5 rounded text-[10px] font-mono inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                activeMode === 'local'
+                  ? 'bg-jade-500/20 text-jade-300 border border-jade-500/45 font-semibold'
+                  : 'text-ink-muted hover:text-ink-primary border border-transparent'
+              }`}
             >
-              <KeyRound className="w-2.5 h-2.5" />
-              IA sin configurar
+              <Terminal className="w-3 h-3" />
+              SQL Local
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => {
+                if (!hasApiKey) {
+                  onOpenAiSettings();
+                } else {
+                  onToggleChatAi(true);
+                }
+              }}
+              title={
+                hasApiKey
+                  ? 'Activar Asistente IA en lenguaje natural'
+                  : 'Configura tu API Key para activar el Asistente IA'
+              }
+              className={`px-2 py-0.5 rounded text-[10px] font-mono inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                activeMode === 'ai'
+                  ? 'bg-copper-500/20 text-copper-300 border border-copper-500/45 font-semibold'
+                  : 'text-ink-muted hover:text-ink-primary border border-transparent'
+              }`}
+            >
+              {hasApiKey ? <Sparkles className="w-3 h-3" /> : <KeyRound className="w-3 h-3" />}
+              <span>{hasApiKey ? 'IA' : 'Config. IA'}</span>
+            </button>
+          </div>
+
           {schema && (
-            <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-elevated border border-line-subtle text-ink-secondary">
-              {schema.engine === 'sqlite' ? 'SQLite' : 'SQL Server'}
+            <span className="hidden sm:inline-block text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-elevated border border-line-subtle text-ink-secondary">
+              {schema.engine === 'postgres'
+                ? 'PostgreSQL'
+                : schema.engine === 'mysql'
+                ? 'MySQL'
+                : 'SQL Server'}
             </span>
           )}
         </div>
       </div>
 
-      {/* Workbench Query Log Feed */}
+      {/* Workbench Query & Command Feed */}
       <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
         {!activeSession && (
           <div className="max-w-2xl mx-auto p-4 sm:p-5 rounded-lg bg-panel border border-line-subtle space-y-3.5 text-xs">
@@ -283,123 +466,204 @@ export const ChatView: React.FC<ChatViewProps> = ({
               Inicia una sesión de trabajo con tu base de datos
             </div>
             <p className="text-ink-secondary leading-relaxed">
-              Tus sesiones quedan guardadas en HelperSQL (SQL Server o archivos/carpetas SQLite)
-              hasta que tú decidas eliminarlas. Todas las consultas se ejecutan en modo{' '}
+              Conecta servidores remotos de <strong className="text-ink-primary">PostgreSQL / Supabase</strong>,{' '}
+              <strong className="text-ink-primary">SQL Server</strong> o{' '}
+              <strong className="text-ink-primary">MySQL / MariaDB</strong>. Funciona 100% en{' '}
+              <span className="text-jade-400 font-mono">MODO SQL LOCAL</span> (sin necesidad de API Key) y siempre en{' '}
               <span className="text-jade-400 font-mono">SOLO LECTURA</span>.
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
-                onClick={() => onOpenNewSession('sqlserver')}
+                onClick={() => onOpenNewSession('postgres')}
                 className="px-3 py-2 rounded-md bg-copper-500 hover:bg-copper-400 text-canvas font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Server className="w-3.5 h-3.5" />
-                Conectar SQL Server
+                PostgreSQL / Supabase
               </button>
               <button
-                onClick={onQuickSqliteFile}
+                onClick={() => onOpenNewSession('sqlserver')}
                 className="px-3 py-2 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
-                <FileCode2 className="w-3.5 h-3.5 text-jade-400" />
-                Abrir archivo SQLite
+                <Server className="w-3.5 h-3.5 text-copper-400" />
+                SQL Server
               </button>
               <button
-                onClick={() => onOpenNewSession('sqlite')}
-                className="sm:col-span-2 px-3 py-2 rounded-md bg-code border border-line-subtle hover:border-copper-500/60 text-ink-secondary hover:text-ink-primary font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                onClick={() => onOpenNewSession('mysql')}
+                className="px-3 py-2 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
-                <FolderOpen className="w-3.5 h-3.5 text-jade-400" />
-                Abrir carpeta SQLite o elegir conexión guardada
+                <Server className="w-3.5 h-3.5 text-jade-400" />
+                MySQL / MariaDB
               </button>
+              {settings.connections.length > 0 && (
+                <button
+                  onClick={() => onOpenNewSession('saved')}
+                  className="sm:col-span-3 px-3 py-2 rounded-md bg-code border border-line-subtle hover:border-copper-500/60 text-ink-secondary hover:text-ink-primary font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Bookmark className="w-3.5 h-3.5 text-copper-400" />
+                  Abrir conexión guardada ({settings.connections.length})
+                </button>
+              )}
             </div>
           </div>
         )}
 
-        {/* API Key Required Security Lock Card */}
-        {activeSession && !hasApiKey && (
-          <div className="max-w-2xl mx-auto p-4 rounded-lg bg-panel border border-line-strong border-l-2 border-l-copper-500 space-y-3">
-            <div className="flex items-start gap-2.5">
-              <div className="w-8 h-8 rounded-md bg-copper-500/15 border border-copper-500/40 text-copper-400 flex items-center justify-center shrink-0 mt-0.5">
-                <KeyRound className="w-4 h-4" />
+        {/* Ready Empty Session Panel — Tailored to SQL Local OR AI Mode */}
+        {activeSession && messages.length === 0 && (
+          <div className="p-4 rounded-lg bg-panel border border-line-subtle space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {activeMode === 'local' ? (
+                  <Terminal className="w-4 h-4 text-jade-400 shrink-0" />
+                ) : (
+                  <BrandMark className="w-4 h-4 shrink-0" />
+                )}
+                <span
+                  className="font-semibold text-ink-primary truncate font-mono"
+                  style={{ fontSize: `${Math.min(18, chatFontSize)}px` }}
+                >
+                  {activeSession.title}
+                  {activeSession.schemaFilter ? ` · [${activeSession.schemaFilter}]` : ''}
+                </span>
               </div>
-              <div className="min-w-0 space-y-1">
-                <div className="font-semibold text-sm text-ink-primary">
-                  Configura tu API Key de IA para habilitar la consola
-                </div>
-                <p className="text-xs text-ink-secondary leading-relaxed">
-                  La consola permanecerá bloqueada hasta que agregues una API Key válida (OpenAI,
-                  Google Gemini o Azure OpenAI). Mientras tanto ya puedes usar{' '}
-                  <strong className="text-ink-primary">Esquema Real</strong>,{' '}
-                  <strong className="text-ink-primary">Diagrama ER</strong> y el{' '}
-                  <strong className="text-ink-primary">Recetario SQL</strong> sin necesidad de IA.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onOpenAiSettings}
-              className="px-3.5 py-2 rounded-md bg-copper-500 hover:bg-copper-400 text-canvas text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              Configurar IA en la nube
-            </button>
-          </div>
-        )}
-
-        {/* Ready Empty Session Panel */}
-        {activeSession && hasApiKey && messages.length === 0 && (
-          <div className="p-4 rounded-lg bg-panel border border-line-subtle space-y-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <BrandMark className="w-4 h-4 shrink-0" />
               <span
-                className="font-semibold text-ink-primary truncate font-mono"
-                style={{ fontSize: `${Math.min(18, chatFontSize)}px` }}
+                className={`px-2 py-0.5 rounded font-mono text-[10px] uppercase tracking-wider border ${
+                  activeMode === 'local'
+                    ? 'bg-jade-500/10 border-jade-500/35 text-jade-300'
+                    : 'bg-copper-500/15 border-copper-500/40 text-copper-300'
+                }`}
               >
-                {activeSession.title}
-                {activeSession.schemaFilter ? ` · [${activeSession.schemaFilter}]` : ''}
+                {activeMode === 'local' ? 'Consola SQL Local · 0 tokens' : 'Asistente IA + SQL'}
               </span>
             </div>
-            <p
-              className="text-ink-secondary leading-relaxed"
-              style={{ fontSize: `${chatFontSize}px` }}
-            >
-              Escribe tu consulta en español normal. HelperSQL analiza el esquema real de esta
-              sesión y genera consultas <span className="font-mono text-jade-400">SELECT</span>{' '}
-              verificadas en solo lectura.
-            </p>
-            {schema && (
-              <div className="space-y-1.5 pt-1">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
-                  Consultas sugeridas sobre tu esquema
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  {naturalSuggestions.map((suggestion) => (
+
+            {activeMode === 'local' ? (
+              <>
+                <p
+                  className="text-ink-secondary leading-relaxed"
+                  style={{ fontSize: `${chatFontSize}px` }}
+                >
+                  Escribe consultas <span className="font-mono text-jade-400">SELECT</span> directamente con{' '}
+                  <strong className="text-ink-primary">autocompletado predictivo</strong> sobre tus tablas, columnas y
+                  llaves foráneas (presiona <kbd className="kbd-key">Tab</kbd> para completar,{' '}
+                  <kbd className="kbd-key">Enter</kbd> para salto de línea y{' '}
+                  <kbd className="kbd-key">Ctrl+Enter</kbd> para ejecutar). También puedes usar comandos rápidos con{' '}
+                  <span className="font-mono text-copper-300">/</span>.
+                </p>
+
+                {schema && localQuickCommands.length > 0 && (
+                  <div className="space-y-1.5 pt-0.5">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
+                      Comandos rápidos y consultas sobre tu esquema
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {localQuickCommands.map((cmd) => (
+                        <button
+                          key={cmd.label}
+                          onClick={() => (cmd.runNow ? handleSend(cmd.value) : setInput(cmd.value))}
+                          className="group text-left px-3 py-2 rounded-md bg-code border border-line-subtle hover:border-jade-500/60 hover:bg-elevated/80 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {cmd.value.startsWith('/') ? (
+                              <Slash className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+                            ) : (
+                              <Play className="w-3 h-3 text-jade-400 shrink-0" />
+                            )}
+                            <span className="font-mono text-xs text-ink-primary truncate">
+                              {cmd.label}
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-ink-muted shrink-0 hidden sm:inline">
+                            {cmd.detail}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {!hasApiKey && (
+                  <div className="pt-2 border-t border-line-subtle flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
+                    <span>
+                      ¿Quieres además generar consultas preguntando en español natural?
+                    </span>
                     <button
-                      key={suggestion}
-                      onClick={() => setInput(suggestion)}
-                      style={{ fontSize: `${chatFontSize}px` }}
-                      className="group text-left px-3 py-2 rounded-md bg-code border border-line-subtle hover:border-copper-500/60 hover:bg-elevated/80 text-ink-secondary hover:text-ink-primary flex items-center gap-2 cursor-pointer transition-colors"
+                      onClick={onOpenAiSettings}
+                      className="px-2.5 py-1 rounded-md bg-elevated hover:bg-hover border border-copper-500/40 text-copper-300 font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
                     >
-                      <ChevronRight className="w-3.5 h-3.5 text-copper-500 shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                      <span className="min-w-0 break-words">{suggestion}</span>
+                      <KeyRound className="w-3 h-3" />
+                      Configurar API Key (opcional)
                     </button>
-                  ))}
-                </div>
-              </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <p
+                  className="text-ink-secondary leading-relaxed"
+                  style={{ fontSize: `${chatFontSize}px` }}
+                >
+                  Escribe tu pregunta en español, un <span className="font-mono text-jade-400">SELECT</span> directo o
+                  un comando <span className="font-mono text-copper-300">/</span>. Puedes apagar la IA en cualquier
+                  momento desde el botón <strong className="text-ink-primary">SQL Local</strong> arriba.
+                </p>
+                {schema && (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
+                      Consultas sugeridas sobre tu esquema
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      {naturalSuggestions.map((suggestion) => (
+                        <button
+                          key={suggestion}
+                          onClick={() => setInput(suggestion)}
+                          style={{ fontSize: `${chatFontSize}px` }}
+                          className="group text-left px-3 py-2 rounded-md bg-code border border-line-subtle hover:border-copper-500/60 hover:bg-elevated/80 text-ink-secondary hover:text-ink-primary flex items-center gap-2 cursor-pointer transition-colors"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5 text-copper-500 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                          <span className="min-w-0 break-words">{suggestion}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
 
-        {/* Structured Workbench Entries (Replaces Chat Bubbles) */}
+        {/* Structured Workbench Entries */}
         {messages.map((m) =>
           m.role === 'user' ? (
             <div
               key={m.id}
-              className="rounded-lg bg-elevated/80 border border-line-subtle border-l-2 border-l-copper-500 px-3.5 py-2.5 space-y-1"
+              className={`rounded-lg bg-elevated/80 border border-line-subtle border-l-2 px-3.5 py-2.5 space-y-1 ${
+                m.mode === 'local'
+                  ? 'border-l-jade-500'
+                  : m.mode === 'command'
+                  ? 'border-l-sky-400'
+                  : 'border-l-copper-500'
+              }`}
             >
-              <div className="text-[10px] font-mono uppercase tracking-wider text-copper-400">
-                Consulta
+              <div
+                className={`text-[10px] font-mono uppercase tracking-wider ${
+                  m.mode === 'local'
+                    ? 'text-jade-400'
+                    : m.mode === 'command'
+                    ? 'text-sky-400'
+                    : 'text-copper-400'
+                }`}
+              >
+                {m.mode === 'local'
+                  ? 'SQL Local'
+                  : m.mode === 'command'
+                  ? 'Comando rápido'
+                  : 'Consulta'}
               </div>
               <div
                 style={{ fontSize: `${chatFontSize}px` }}
-                className="text-ink-primary font-medium leading-relaxed break-words"
+                className={`text-ink-primary font-medium leading-relaxed whitespace-pre-wrap break-words ${
+                  m.mode === 'local' || m.mode === 'command' ? 'font-mono' : ''
+                }`}
               >
                 {m.text}
               </div>
@@ -410,9 +674,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
               className="rounded-lg bg-panel border border-line-subtle p-3 sm:p-3.5 space-y-3"
             >
               <div className="flex items-center gap-2 pb-1.5 border-b border-line-subtle/70">
-                <BrandMark className="w-4 h-4 shrink-0" />
+                {m.mode === 'local' ? (
+                  <Terminal className="w-3.5 h-3.5 text-jade-400 shrink-0" />
+                ) : m.mode === 'command' ? (
+                  <Slash className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+                ) : (
+                  <BrandMark className="w-4 h-4 shrink-0" />
+                )}
                 <span className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
-                  Análisis SQL
+                  {m.mode === 'local'
+                    ? 'Consola SQL Local'
+                    : m.mode === 'command'
+                    ? 'Resultado de Comando'
+                    : 'Análisis SQL'}
                 </span>
               </div>
 
@@ -423,13 +697,137 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 {m.text}
               </div>
 
+              {/* /tablas and /contar Interactive Table List */}
+              {m.tableList && m.tableList.length > 0 && (
+                <div className="rounded-md bg-code border border-line-subtle divide-y divide-line-subtle/60 overflow-hidden">
+                  {m.tableList.map((tbl) => (
+                    <div
+                      key={tbl.fullName}
+                      className="px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-hover/40 transition-colors"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Table2 className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+                        <span className="font-mono text-ink-primary font-medium truncate">
+                          {tbl.label}
+                        </span>
+                        <span className="text-[10px] font-mono text-ink-muted tabular-nums shrink-0">
+                          {tbl.columns} cols · {tbl.rowCount.toLocaleString()} filas
+                          {tbl.fks > 0 ? ` · ${tbl.fks} FKs` : ''}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleSend(`/ver ${tbl.label}`)}
+                          className="px-2 py-0.5 rounded bg-elevated hover:bg-hover border border-line-subtle text-ink-secondary hover:text-ink-primary font-mono text-[10px] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Eye className="w-3 h-3" />
+                          Ver
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSend(`/top ${tbl.label} 50`)}
+                          className="px-2 py-0.5 rounded bg-jade-500/15 hover:bg-jade-500/25 border border-jade-500/40 text-jade-300 font-mono text-[10px] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Play className="w-2.5 h-2.5 fill-current" />
+                          SELECT
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* /ver <table> Inline Table Structure Card */}
+              {m.schemaTable && (
+                <div className="rounded-md bg-code border border-line-subtle overflow-hidden">
+                  <div className="px-3 py-1.5 bg-rail/80 border-b border-line-subtle flex items-center justify-between gap-2 text-[11px] font-mono">
+                    <span className="inline-flex items-center gap-1.5 text-copper-300 font-semibold">
+                      <Columns3 className="w-3.5 h-3.5" />
+                      {m.schemaTable.fullName}
+                    </span>
+                    <span className="text-ink-muted tabular-nums">
+                      {m.schemaTable.columns.length} columnas
+                    </span>
+                  </div>
+                  <div className="max-h-56 overflow-y-auto divide-y divide-line-subtle/50 px-3 py-1">
+                    {m.schemaTable.columns.map((c) => (
+                      <div
+                        key={c.name}
+                        className="py-1 flex items-center justify-between gap-2 text-[11px] font-mono"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-ink-primary truncate">{c.name}</span>
+                          {c.isPrimaryKey && (
+                            <span className="px-1 py-px rounded bg-copper-500/15 border border-copper-500/40 text-copper-300 text-[9px] font-semibold">
+                              PK
+                            </span>
+                          )}
+                          {c.isForeignKey && (
+                            <span
+                              title={c.fkTarget || 'Llave foránea'}
+                              className="px-1 py-px rounded bg-jade-500/15 border border-jade-500/40 text-jade-300 text-[9px] font-semibold"
+                            >
+                              FK
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 text-[10px]">
+                          {c.fkTarget && (
+                            <span className="hidden sm:inline text-jade-400/80 truncate max-w-[160px]">
+                              → {c.fkTarget}
+                            </span>
+                          )}
+                          <span className="text-ink-muted uppercase">{c.dataType}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* /buscar & /funciones Results */}
+              {m.searchHits && m.searchHits.length > 0 && (
+                <div className="rounded-md bg-code border border-line-subtle divide-y divide-line-subtle/50 overflow-hidden">
+                  {m.searchHits.map((hit, idx) => (
+                    <div
+                      key={`${hit.kind}-${hit.location}-${idx}`}
+                      className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Search className="w-3 h-3 text-copper-400 shrink-0" />
+                        <span className="px-1.5 py-px rounded bg-elevated border border-line-subtle text-[9px] uppercase text-copper-300 shrink-0">
+                          {hit.kind}
+                        </span>
+                        <span className="text-ink-primary truncate">{hit.location}</span>
+                      </div>
+                      <span className="text-ink-muted text-[10px] truncate max-w-[40%] shrink-0">
+                        {hit.info}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* /join FK Path Pill */}
+              {m.relationChain && m.relationChain.length > 0 && (
+                <div className="px-2.5 py-1.5 rounded-md bg-jade-500/10 border border-jade-500/35 text-jade-300 font-mono text-[11px] flex items-center gap-1.5 flex-wrap">
+                  <Link2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{m.relationChain.join(' → ')}</span>
+                </div>
+              )}
+
               {m.candidateTables && m.candidateTables.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {m.candidateTables.map((tbl) => (
                     <button
                       key={tbl}
-                      disabled={!canChat || busy}
-                      onClick={() => handleSend(`Sí, usa la tabla ${tbl}`)}
+                      disabled={!canUseConsole || busy}
+                      onClick={() =>
+                        handleSend(
+                          activeMode === 'ai' ? `Sí, usa la tabla ${tbl}` : `/top ${tbl} 50`
+                        )
+                      }
                       style={{ fontSize: `${Math.max(12, chatFontSize - 1)}px` }}
                       className="px-2 py-1 rounded bg-code border border-copper-500/45 hover:bg-copper-500/15 hover:border-copper-400 disabled:opacity-40 text-copper-300 font-mono cursor-pointer disabled:cursor-not-allowed transition-colors"
                     >
@@ -448,8 +846,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   fontSize={chatFontSize}
                   isFavorite={settings.favorites.some((f) => f.sql.trim() === m.sql?.trim())}
                   initialExplanation={m.explanation}
+                  autoExecute={liveAutoExecIdsRef.current.has(m.id)}
+                  hasApiKey={hasApiKey}
                   onOpenKeyword={onOpenKeyword}
                   onToggleFavorite={onToggleFavorite}
+                  onLoadInConsole={(loadedSql) => setInput(loadedSql)}
                   onFixWithAi={hasApiKey ? handleFixWithAi : undefined}
                 />
               )}
@@ -475,67 +876,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      {/* IDE Command Input Bar */}
-      <div className="p-2.5 border-t border-line-subtle bg-rail shrink-0">
-        <div
-          className={`flex items-center gap-2 bg-code border rounded-md px-2.5 py-1.5 transition-colors ${
-            canChat
-              ? 'border-line-strong focus-within:border-copper-500'
-              : 'border-line-subtle opacity-75'
-          }`}
-        >
-          {canChat ? (
-            <ChevronRight className="w-4 h-4 text-copper-500 shrink-0" />
-          ) : (
-            <Lock className="w-3.5 h-3.5 text-ink-muted shrink-0" />
-          )}
-          <input
-            type="text"
-            value={input}
-            disabled={!canChat || busy}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSend();
-            }}
-            style={{ fontSize: `${chatFontSize}px` }}
-            placeholder={inputPlaceholder}
-            className="flex-1 bg-transparent text-ink-primary placeholder-ink-muted focus:outline-none min-w-0 disabled:cursor-not-allowed"
-          />
-          {!hasApiKey ? (
-            <button
-              onClick={onOpenAiSettings}
-              className="px-2.5 py-1 rounded-md bg-copper-500 hover:bg-copper-400 text-canvas text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
-            >
-              <KeyRound className="w-3 h-3" />
-              Configurar IA
-            </button>
-          ) : (
-            <>
-              <button
-                onClick={toggleVoice}
-                disabled={!canChat || busy}
-                title={listening ? 'Detener dictado' : 'Dictar por voz'}
-                className={`p-1.5 rounded-md shrink-0 disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${
-                  listening
-                    ? 'bg-rose-600 text-white animate-pulse cursor-pointer'
-                    : 'text-ink-secondary hover:bg-hover hover:text-copper-400 cursor-pointer'
-                }`}
-              >
-                {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-              </button>
-              <kbd className="kbd-key hidden sm:inline-flex shrink-0">Enter</kbd>
-              <button
-                onClick={() => handleSend()}
-                disabled={!canChat || busy || !input.trim()}
-                title="Enviar consulta"
-                className="px-2.5 py-1.5 rounded-md bg-copper-500 hover:bg-copper-400 disabled:opacity-35 text-canvas text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed shrink-0 transition-colors"
-              >
-                <Send className="w-3.5 h-3.5" />
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+      {/* VS Code-Style SQL & Command Input */}
+      <SqlConsoleInput
+        value={input}
+        onChange={setInput}
+        onSubmit={handleSend}
+        schema={schema}
+        schemaFilter={activeSession?.schemaFilter}
+        recentTables={recentTables}
+        commandHistory={commandHistory}
+        mode={activeMode}
+        disabled={!canUseConsole}
+        busy={busy}
+        fontSize={chatFontSize}
+        listening={listening}
+        onToggleVoice={toggleVoice}
+      />
     </div>
   );
 };

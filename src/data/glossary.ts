@@ -59,7 +59,7 @@ export const SQL_GLOSSARY: Record<string, GlossaryEntry> = {
     experto:
       'Genera un operador Top en el plan; con un índice ordenado compatible evita un Sort completo (Top N Sort).',
     example: 'SELECT TOP 20 Nombre, Precio\nFROM dbo.Productos\nORDER BY Precio DESC;',
-    tip: 'En SQLite el equivalente es LIMIT 20 al final de la consulta.'
+    tip: 'En PostgreSQL y MySQL el equivalente es LIMIT 20 al final de la consulta.'
   },
   DISTINCT: {
     category: 'Consultas',
@@ -132,7 +132,7 @@ export const SQL_GLOSSARY: Record<string, GlossaryEntry> = {
     recipeTitle: 'Reemplazar valores NULL por un valor por defecto',
     tags: ['null', 'isnull', 'vacio', 'defecto', 'nulos'],
     principiante: 'Si una columna viene vacía (NULL), muestra el valor alternativo que tú elijas (como 0 o "Sin dato").',
-    intermedio: 'Devuelve el primer argumento no nulo de la lista. Estándar ANSI (funciona en SQL Server y SQLite).',
+    intermedio: 'Devuelve el primer argumento no nulo de la lista. Estándar ANSI (funciona en SQL Server, PostgreSQL y MySQL).',
     experto: 'A diferencia de ISNULL (solo 2 argumentos y toma el tipo del primero), COALESCE acepta N argumentos y usa precedencia de tipos.',
     example: "SELECT\n  Nombre,\n  COALESCE(Email, 'Sin correo') AS Email,\n  COALESCE(Stock, 0) AS Stock\nFROM dbo.Clientes;",
     tip: 'Para filtrar nulos usa WHERE Columna IS NULL (nunca = NULL).'
@@ -249,7 +249,7 @@ export const SQL_GLOSSARY: Record<string, GlossaryEntry> = {
     tags: ['concatenar', 'lista', 'coma', 'agrupar texto', 'group_concat'],
     principiante: 'Junta varios valores de texto de un grupo separados por coma en una sola fila.',
     intermedio: 'Agrega cadenas de un grupo con un separador; admite WITHIN GROUP (ORDER BY ...).',
-    experto: 'En SQLite el equivalente es GROUP_CONCAT(col, ", ").',
+    experto: 'En PostgreSQL también existe STRING_AGG(col, \', \'); en MySQL el equivalente es GROUP_CONCAT(col SEPARATOR \', \').',
     example: "SELECT\n  c.NombreCategoria,\n  STRING_AGG(p.Nombre, ', ') AS Productos\nFROM dbo.Categorias c\nINNER JOIN dbo.Productos p ON c.CategoriaID = p.CategoriaID\nGROUP BY c.NombreCategoria;",
     tip: 'Súper útil para reportes compactos sin repetir filas.'
   },
@@ -272,7 +272,7 @@ export const SQL_GLOSSARY: Record<string, GlossaryEntry> = {
     intermedio: 'En T-SQL se usa ORDER BY ... OFFSET n ROWS FETCH NEXT m ROWS ONLY.',
     experto: 'Para paginación profunda (offsets muy grandes), el patrón keyset (WHERE ID > @ultimoID) rinde mucho mejor.',
     example: '-- Página 2 (20 filas por página)\nSELECT ProductoID, Nombre, Precio\nFROM dbo.Productos\nORDER BY ProductoID\nOFFSET 20 ROWS FETCH NEXT 20 ROWS ONLY;',
-    tip: 'En SQLite se escribe LIMIT 20 OFFSET 20.'
+    tip: 'En PostgreSQL y MySQL se escribe simplemente LIMIT 20 OFFSET 20.'
   },
   'ROW_NUMBER': {
     category: 'Ventana',
@@ -304,7 +304,7 @@ export const SQL_GLOSSARY: Record<string, GlossaryEntry> = {
     intermedio: 'DATEADD(DAY, -30, GETDATE()) calcula hace 30 días; DATEDIFF(DAY, inicio, fin) mide diferencia.',
     experto: 'Para aprovechar índices en columnas de fecha, aplica DATEADD sobre GETDATE() en lugar de DATEDIFF sobre la columna.',
     example: '-- Receta: ventas de los últimos 30 días (T-SQL)\nSELECT TOP 100 VentaID, FechaVenta, Total\nFROM dbo.Ventas\nWHERE FechaVenta >= DATEADD(DAY, -30, GETDATE())\nORDER BY FechaVenta DESC;',
-    tip: 'En SQLite usa: WHERE FechaVenta >= date(\'now\', \'-30 days\').'
+    tip: 'En PostgreSQL usa NOW() - INTERVAL \'30 days\'; en MySQL usa NOW() - INTERVAL 30 DAY.'
   },
   CAST: {
     category: 'Fechas y Texto',

@@ -10,11 +10,12 @@ import {
   RotateCcw,
   Tag
 } from 'lucide-react';
-import { ReleaseNoteEntry, UpdateCheckResult } from '../types';
+import { ReleaseNoteEntry, UpdateCheckResult, UpdateProgressState } from '../types';
 
 interface UpdatesViewProps {
   appVersion: string;
   updateInfo: UpdateCheckResult | null;
+  updateState?: UpdateProgressState;
   autoUpdate: boolean;
   includeBetaUpdates: boolean;
   onToggleAutoUpdate: (enabled: boolean) => Promise<void>;
@@ -100,6 +101,7 @@ function renderReleaseLines(body: string): React.ReactNode {
 export const UpdatesView: React.FC<UpdatesViewProps> = ({
   appVersion,
   updateInfo,
+  updateState,
   autoUpdate,
   includeBetaUpdates,
   onToggleAutoUpdate,
@@ -114,6 +116,10 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
   const [releases, setReleases] = useState<ReleaseNoteEntry[]>([]);
   const [loadingReleases, setLoadingReleases] = useState(false);
   const [releasesError, setReleasesError] = useState<string | null>(null);
+
+  const isGlobalUpdating = Boolean(updateState?.active);
+  const effectiveDownloading = downloadingUpd || isGlobalUpdating;
+  const effectivePct = isGlobalUpdating ? updateState?.percent ?? downloadPct : downloadPct;
 
   useEffect(() => {
     const unsub = window.helperSql.onUpdateProgress((pct) => {
@@ -144,6 +150,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
   }, [includeBetaUpdates]);
 
   const handleCheckUpdateClick = async () => {
+    if (effectiveDownloading) return;
     setCheckingUpd(true);
     setUpdStatusMsg(null);
     try {
@@ -167,6 +174,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
   };
 
   const handleToggleBetaClick = async () => {
+    if (effectiveDownloading) return;
     setTogglingBeta(true);
     setUpdStatusMsg(null);
     try {
@@ -179,21 +187,26 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
   };
 
   const handleInstallUpdateClick = async () => {
-    if (!updateInfo?.downloadUrl || !updateInfo.assetName) return;
+    if (effectiveDownloading || !updateInfo?.downloadUrl || !updateInfo.assetName) return;
     setDownloadingUpd(true);
     setDownloadPct(0);
     setUpdStatusMsg(
       updateInfo.isDowngradeToStable
-        ? `Descargando versión Estable v${updateInfo.latestVersion} desde GitHub...`
-        : 'Descargando actualización desde GitHub...'
+        ? `Descargando y verificando versión Estable v${updateInfo.latestVersion} desde GitHub...`
+        : `Descargando y verificando v${updateInfo.latestVersion} desde GitHub...`
     );
     try {
       const res = await window.helperSql.downloadAndInstallUpdate(
         updateInfo.downloadUrl,
         updateInfo.assetName,
-        updateInfo.isPortable
+        updateInfo.isPortable,
+        {
+          checksumUrl: updateInfo.checksumUrl,
+          expectedSize: updateInfo.expectedSize,
+          targetVersion: updateInfo.latestVersion
+        }
       );
-      if (res.ok) setUpdStatusMsg(res.message || 'Actualización lista.');
+      if (res.ok) setUpdStatusMsg(res.message || 'Actualización verificada y lista.');
       else setUpdStatusMsg(`Error: ${res.error}`);
     } finally {
       setDownloadingUpd(false);
@@ -293,7 +306,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
               <button
                 onClick={handleCheckUpdateClick}
-                disabled={checkingUpd || downloadingUpd || togglingBeta}
+                disabled={checkingUpd || effectiveDownloading || togglingBeta}
                 className="px-4 py-2.5 rounded-md bg-copper-500 hover:bg-copper-400 disabled:opacity-50 text-canvas font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-copper-500/20 transition-all cursor-pointer"
               >
                 <RefreshCw className={`w-4 h-4 ${checkingUpd ? 'animate-spin' : ''}`} />
@@ -303,16 +316,16 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
               {updateInfo?.hasUpdate && updateInfo.downloadUrl && (
                 <button
                   onClick={handleInstallUpdateClick}
-                  disabled={downloadingUpd}
+                  disabled={effectiveDownloading}
                   className="px-4 py-2.5 rounded-md bg-jade-500 hover:bg-jade-400 disabled:opacity-50 text-canvas font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-jade-500/20 transition-all cursor-pointer"
                 >
-                  {downloadingUpd ? (
+                  {effectiveDownloading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <ArrowDownCircle className="w-4 h-4" />
                   )}
-                  {downloadingUpd
-                    ? `Descargando... (${downloadPct}%)`
+                  {effectiveDownloading
+                    ? `Actualizando... (${effectivePct}%)`
                     : `Actualizar y reiniciar a v${updateInfo.latestVersion}`}
                 </button>
               )}
@@ -320,16 +333,16 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
               {canDowngradeToStable && updateInfo && (
                 <button
                   onClick={handleInstallUpdateClick}
-                  disabled={downloadingUpd}
+                  disabled={effectiveDownloading}
                   className="px-4 py-2.5 rounded-md bg-elevated hover:bg-hover border border-jade-500/50 text-jade-300 disabled:opacity-50 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
-                  {downloadingUpd ? (
+                  {effectiveDownloading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <RotateCcw className="w-4 h-4" />
                   )}
-                  {downloadingUpd
-                    ? `Descargando... (${downloadPct}%)`
+                  {effectiveDownloading
+                    ? `Actualizando... (${effectivePct}%)`
                     : `Volver a versión Estable v${updateInfo.latestVersion}`}
                 </button>
               )}
@@ -342,15 +355,15 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
             </div>
           )}
 
-          {downloadingUpd && (
+          {effectiveDownloading && (
             <div className="space-y-1">
               <div className="w-full h-2 rounded bg-code border border-line-subtle overflow-hidden">
                 <div
                   className="h-full bg-jade-500 transition-all"
-                  style={{ width: `${downloadPct}%` }}
+                  style={{ width: `${effectivePct}%` }}
                 />
               </div>
-              <div className="text-right text-ink-primary font-mono tabular-nums">{downloadPct}%</div>
+              <div className="text-right text-ink-primary font-mono tabular-nums">{effectivePct}%</div>
             </div>
           )}
 
@@ -359,17 +372,18 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
             <div className="min-w-0">
               <div className="font-medium text-ink-primary">Mantener actualizado automáticamente</div>
               <p className="text-[11px] text-ink-secondary leading-relaxed mt-0.5">
-                Si está activo, HelperSQL descargará e instalará nuevas versiones de tu canal activo
-                silenciosamente en segundo plano y se reiniciará solo. Si está apagado, únicamente
-                te avisará en la campanita.
+                Si está activo, HelperSQL descargará, verificará (SHA-256) e instalará nuevas
+                versiones de tu canal activo de forma protegida y se reiniciará solo. Si está
+                apagado, únicamente te avisará en la campanita.
               </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={autoUpdate}
+              disabled={effectiveDownloading}
               onClick={() => onToggleAutoUpdate(!autoUpdate)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
                 autoUpdate ? 'bg-jade-500' : 'bg-line-strong'
               }`}
             >
@@ -405,7 +419,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({
               type="button"
               role="switch"
               aria-checked={includeBetaUpdates}
-              disabled={togglingBeta || downloadingUpd}
+              disabled={togglingBeta || effectiveDownloading}
               onClick={handleToggleBetaClick}
               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
                 includeBetaUpdates ? 'bg-copper-500' : 'bg-line-strong'

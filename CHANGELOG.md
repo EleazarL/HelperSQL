@@ -4,6 +4,30 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
+## v1.5 — Motores Remotos (SQL Server, PostgreSQL/Supabase y MySQL), Consola SQL Local y Actualizador Blindado
+
+### Novedades de v1.5 Estable
+- **Soporte nativo multi-motor remoto (100% Solo Lectura):**
+  - **PostgreSQL / Supabase / Neon** (`pg` con transacciones `BEGIN READ ONLY`, `statement_timeout` y filtrado automático de esquemas internos de Supabase dejando limpios tus esquemas como `public`).
+  - **MySQL / MariaDB** (`mysql2` con `multipleStatements: false` y `START TRANSACTION READ ONLY`).
+  - **Microsoft SQL Server** (`mssql` `v12.8.9` con `readOnlyIntent: true`).
+- **Formulario de conexión simplificado e inteligente:**
+  - Selector visual de los 3 motores y caja rápida de **pegado de Connection String / URI** (`postgresql://...`, `mysql://...`, `mssql://...`, `Server=...`) con detección automática de Supabase y del placeholder `[YOUR-DATABASE-PASSWORD]`.
+  - Solo **4 campos esenciales** a la vista (*Servidor, Base de datos, Usuario, Contraseña*); Puerto, Esquema, Autenticación NTLM y SSL agrupados en **`▸ Opciones avanzadas`**.
+- **Enfoque 100% bases de datos remotas:** se retiró **SQLite** (y `sql.js`) con migración automática limpia de configuraciones previas.
+- **Validador Solo Lectura, Generador JOIN e IA multi-dialecto:** protección léxica + AST para `TransactSQL`, `PostgreSQL` y `MySQL`, manteniendo activo el **Modo Solo Copiar** para scripts de referencia `INSERT`/`UPDATE`/`DELETE`.
+- **Consola SQL Local sin IA (estilo VS Code) + Switch `SQL Local` ↔ `IA`:**
+  - Funciona al 100% sin API Key: ejecuta consultas `SELECT` / `WITH` de solo lectura directamente con autocompletado predictivo sobre tu esquema real (tablas, columnas tras `tabla.`, auto-`JOIN` por llaves foráneas, funciones SQL por motor y corrección rápida de typos como `SELECT * FROMT`), ghost-text con `Tab`, salto de línea con `Enter` y ejecución con `Ctrl+Enter`.
+  - **Sistema local de comandos rápidos (`/`):** `/tablas`, `/buscar`, `/ver`, `/top`, `/contar`, `/join`, `/funciones`, `/limpiar` y `/ayuda` con respuesta inmediata y `0` tokens.
+  - **Botón Switch `SQL Local` ↔ `IA`** directo en la barra de la consola para encender o apagar la IA en cualquier momento.
+- **Diagrama ER con iconografía vectorial profesional (0 emojis):** iconos SVG nativos de tabla, llave primaria (`PK`), llave foránea (`FK`) y tipo de dato (`Num`, `Texto`, `Fecha`, `Bool`, `Otros`) preservados al exportar `.svg`, más leyenda integrada.
+- **Actualizador e instalador blindados contra corrupción:**
+  - Pantalla de bloqueo completa (`UpdateLockOverlay`) durante descarga, verificación e instalación: impide cambiar de pestaña, abrir modales, cerrar (`[X]`, `Alt+F4`, bandeja del sistema) o lanzar descargas simultáneas.
+  - Descarga atómica en archivo temporal `.part`, verificación de tamaño exacto, encabezado ejecutable Windows (`PE/MZ`) y hash criptográfico **SHA-256** contra `SHA256SUMS.txt` oficial de cada Release (borrado automático si algo falla).
+  - Cierre ordenado de pools de base de datos antes del reinicio, progreso nativo en la barra de tareas de Windows y bloqueo de **Cancelar**, **`[X]`** y apagado de Windows en el instalador NSIS (`build/installer.nsh`) mientras se escriben los archivos.
+
+---
+
 ## v1.4 (Hardening de Seguridad y Estabilidad) — Auditoría Pre-Plugins DBA
 
 ### Seguridad, Tokens y Estabilidad de Conexiones

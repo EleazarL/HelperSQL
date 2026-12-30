@@ -4,12 +4,12 @@
 
 # HelperSQL
 
-**Workbench flotante nativo de Windows con IA para SQL Server y SQLite — 100% Solo Lectura**
+**Workbench flotante nativo de Windows con IA para SQL Server, PostgreSQL / Supabase y MySQL — 100% Solo Lectura**
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-17191E?style=flat-square&logo=windows&logoColor=E59A3C)
 ![Electron](https://img.shields.io/badge/Electron-33-17191E?style=flat-square&logo=electron&logoColor=E59A3C)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-17191E?style=flat-square&logo=typescript&logoColor=E59A3C)
-![Solo Lectura](https://img.shields.io/badge/SQL%20Server%20%26%20SQLite-Solo%20Lectura-10B981?style=flat-square)
+![Solo Lectura](https://img.shields.io/badge/MSSQL%20%7C%20PostgreSQL%20%7C%20MySQL-Solo%20Lectura-10B981?style=flat-square)
 ![Canal Beta](https://img.shields.io/badge/Canal%20Beta-Opcional%20en%20la%20app-E59A3C?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-17191E?style=flat-square)
 
@@ -23,15 +23,15 @@
 
 ---
 
-**HelperSQL** es una aplicación de escritorio nativa para Windows (`.exe`) diseñada como un **SQL Engineering Workbench flotante siempre encima de SQL Server Management Studio (SSMS)**.
+**HelperSQL** es una aplicación de escritorio nativa para Windows (`.exe`) diseñada como un **SQL Engineering Workbench flotante siempre encima de SSMS, DBeaver o tu terminal**.
 
-Está pensada para gestores de sistemas, soporte y desarrolladores que trabajan a diario con **SQL Server** y **SQLite**: lee el esquema real de cada base de datos por sesión, traduce tus preguntas en español a **SQL / T-SQL**, te **explica cada palabra clave con botones interactivos `?`**, traza relaciones FK y genera diagramas ER interactivos — **todo en modo solo lectura estricto**.
+Está pensada para gestores de sistemas, soporte y desarrolladores que trabajan a diario con **SQL Server**, **PostgreSQL / Supabase / Neon** y **MySQL / MariaDB**: lee el esquema real de cada base de datos remota por sesión, traduce tus preguntas en español a **SQL / T-SQL**, te **explica cada palabra clave con botones interactivos `?`**, traza relaciones FK y genera diagramas ER interactivos — **todo en modo solo lectura estricto**.
 
 ---
 
-## 🎨 Diseño v1.4: "Graphite & Copper SQL Workbench"
+## 🎨 Diseño v1.4 / v1.5: "Graphite & Copper SQL Workbench"
 
-En **HelperSQL v1.4** renovamos por completo el apartado visual para separarnos de la estética genérica de chatbot de IA y ofrecer una herramienta sobria de ingeniería de datos:
+En **HelperSQL** renovamos por completo el apartado visual para separarnos de la estética genérica de chatbot de IA y ofrecer una herramienta sobria de ingeniería de datos:
 
 - **Paleta Grafito Carbono + Ámbar Cobre + Esmeralda:** fondos neutros de bajo cansancio visual (`#111215` / `#17191E`), acentos precisos en Cobre (`#E59A3C`) y verde Esmeralda (`#10B981`) reservado exclusivamente para conexiones vivas y el sello `SOLO LECTURA`.
 - **Nuevo icono nativo de Windows + distinción visual Beta/Estable:** nuevo isotipo Graphite & Copper para versiones Estables y variante con insignia **BETA** cuando ejecutas una compilación de pruebas.
@@ -42,7 +42,7 @@ En **HelperSQL v1.4** renovamos por completo el apartado visual para separarnos 
 
 ---
 
-## 📸 Capturas de HelperSQL v1.4
+## 📸 Capturas de HelperSQL
 
 <table>
   <tr>
@@ -53,7 +53,7 @@ En **HelperSQL v1.4** renovamos por completo el apartado visual para separarnos 
       <br />
       <strong>Consola SQL Workbench + Data Grid</strong>
       <br />
-      <sub>Pregunta en español, revisa el T-SQL con keywords interactivos <code>?</code>, ejecuta en solo lectura y exporta a CSV.</sub>
+      <sub>Pregunta en español, revisa el SQL con keywords interactivos <code>?</code>, ejecuta en solo lectura y exporta a CSV.</sub>
     </td>
     <td width="50%" align="center">
       <a href="docs/screenshots/esquema-real.png">
@@ -95,8 +95,8 @@ En **HelperSQL v1.4** renovamos por completo el apartado visual para separarnos 
 
 | Canal | Rama Git | Identidad visual | Cómo obtenerlo |
 | :--- | :--- | :--- | :--- |
-| **Estable (por defecto)** | `main` | Nuevo icono limpio **Graphite & Copper** (sin etiqueta Beta) | [Descargar Última Estable (`v1.4`)](https://github.com/EleazarL/HelperSQL/releases/latest) |
-| **Beta / Pruebas (opcional)** | Ramas de desarrollo | Icono con insignia **BETA** en Windows + badge `BETA` en barra superior | Activa **"Recibir versiones Beta / Pruebas"** en `🔔 Actualizaciones` |
+| **Estable (por defecto)** | `main` | Nuevo icono limpio **Graphite & Copper** (sin etiqueta Beta) | [Descargar Última Estable](https://github.com/EleazarL/HelperSQL/releases/latest) |
+| **Beta / Pruebas (opcional)** | `beta/*` | Icono con insignia **BETA** en Windows + badge `BETA` en barra superior | Activa **"Recibir versiones Beta / Pruebas"** en `🔔 Actualizaciones` |
 
 > Al desactivar **"Recibir versiones Beta / Pruebas"** dentro de la app, HelperSQL vuelve a seguir solo versiones **Estables** y te ofrece el botón **Volver a versión Estable** (eliminando automáticamente el logo de Beta al instalar una versión Estable).
 
@@ -115,12 +115,14 @@ $r = irm "https://api.github.com/repos/EleazarL/HelperSQL/releases/latest"; $a =
 ## ✨ Características principales
 
 - **Ventana flotante nativa y 100% responsive (`320×360` → `1920px+`):** arrastrable, redimensionable con el acomodo nativo de Windows, siempre encima de SSMS, opacidad ajustable, ícono en la bandeja del sistema, opción de **abrir al iniciar Windows** y atajo global **`Ctrl + Shift + Espacio`**.
-- **Sesiones constantes por BD o esquema:** abre múltiples bases de datos al mismo tiempo (ej. `ERP_Produccion`, `Inventario.sqlite`, `VentasDB [dbo]`). Las sesiones se conservan al ocultar pestañas o reiniciar Windows y solo se borran cuando tú lo confirmas.
-- **Conexión emergente por sesión:** configura **SQL Server** o **SQLite** (archivo o carpeta completa) una sola vez desde **+ Nueva** y reutiliza tus conexiones guardadas.
-- **Esquema real y Diagrama ER separados por sesión:** buscador automático de relaciones FK con generación de `JOIN` y Diagrama ER exportable a SVG.
-- **Consola SQL con tamaño de letra configurable (`12px` – `20px`):** pregunta en español normal, ejecuta `SELECT` en solo lectura, exporta resultados a CSV y ajusta la tipografía desde **Configuración → Chat** con vista previa en vivo.
-- **Seguridad — Solo lectura estricta siempre:** validador multi-dialecto (T-SQL + SQLite) de doble capa que bloquea cualquier `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `DROP`, `TRUNCATE`, `ALTER`, `CREATE`, `EXEC`, `PRAGMA`, `VACUUM` o `SELECT INTO`.
-- **IA en la nube (sin enviar datos de tus tablas):** compatible con **OpenAI**, **Azure OpenAI** y **Google Gemini**. Solo envía metadatos del esquema; bloquea limpiamente la consola mientras no exista API Key configurada.
+- **Consola SQL Local sin IA (estilo VS Code) + Switch `SQL Local ↔ IA`:** funciona al 100% sin API Key con autocompletado predictivo sobre tu esquema real (tablas, `tabla.columna`, auto-`JOIN` por FKs, funciones del motor y corrección rápida de typos como `SELECT * FROMT`), `Tab` para completar, `Enter` salto de línea, `Ctrl+Enter` ejecutar y comandos rápidos (`/tablas`, `/buscar`, `/ver`, `/top`, `/contar`, `/join`, `/funciones`).
+- **Motores SQL remotos más populares:** conecta **PostgreSQL / Supabase / Neon**, **SQL Server / Azure SQL** y **MySQL / MariaDB** pegando tu **Connection String / URI** o llenando solo 4 campos esenciales.
+- **Sesiones constantes por BD o esquema:** abre múltiples bases de datos al mismo tiempo (ej. `Supabase [public]`, `ERP_Produccion [dbo]`, `Tienda_MySQL`). Las sesiones se conservan al ocultar pestañas o reiniciar Windows y solo se borran cuando tú lo confirmas.
+- **Esquema real y Diagrama ER con iconografía vectorial (0 emojis):** buscador automático de relaciones FK con generación de `JOIN` por dialecto y Diagrama ER interactivo con iconos SVG nativos (`PK`, `FK`, tipos de dato) exportable a `.svg`.
+- **Actualizador e instalador blindados:** descarga atómica `.part`, verificación criptográfica **SHA-256** (`SHA256SUMS.txt`) + encabezado `PE/MZ`, pantalla de bloqueo contra cierre accidental y protección NSIS durante la copia de archivos.
+- **Consola SQL con tamaño de letra configurable (`12px` – `20px`):** pregunta en español normal, ejecuta `SELECT` en solo lectura, exporta resultados a CSV (con protección contra inyección de fórmulas) y ajusta la tipografía desde **Configuración → Chat** con vista previa en vivo.
+- **Seguridad — Solo lectura estricta + Modo Solo Copiar:** triple barrera (léxica + AST multi-dialecto + transacciones `READ ONLY` a nivel motor). Si preguntas *cómo* insertar, actualizar o borrar registros, genera el script adaptado a tu esquema real marcado como **Solo copiar · No ejecutable** para pegarlo directo en tu consola o SSMS.
+- **IA en la nube opcional (sin enviar datos de tus tablas):** compatible con **OpenAI**, **Azure OpenAI** y **Google Gemini**. Solo envía metadatos del esquema y puedes activarla o desactivarla en cualquier momento con el switch **`SQL Local ↔ IA`** (sin API Key la consola trabaja al 100% en Modo SQL Local).
 - **Campanita de notificaciones, canal Beta opcional y actualizaciones silenciosas (`🔔`):** revisa GitHub Releases automáticamente, permite elegir entre **solo Estables** o **Estables + Beta**, muestra **Notas de Release** integradas y actualiza en **1 clic con reinicio automático**.
 - **Credenciales cifradas:** contraseñas SQL y API Key cifradas localmente con **Windows DPAPI** (`safeStorage`).
 

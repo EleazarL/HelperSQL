@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   includeBetaUpdates: false,
   lastSeenReleaseVersion: '',
   chatFontSize: 13,
+  chatAiEnabled: true,
   maxRows: 300,
   queryTimeoutSec: 30,
   learnedKeywords: [],
@@ -93,27 +94,50 @@ export class StoreService {
         Number.isFinite(rawFont) && rawFont >= 12 && rawFont <= 20 ? Math.round(rawFont) : 13;
       const includeBetaUpdates =
         typeof raw.includeBetaUpdates === 'boolean' ? raw.includeBetaUpdates : runningBeta;
+      const rawConnections = Array.isArray(raw.connections) ? raw.connections : [];
+      const validConnections = rawConnections
+        .filter((c) => {
+          const eng = String((c as { engine?: string }).engine || 'sqlserver');
+          return eng === 'sqlserver' || eng === 'postgres' || eng === 'mysql';
+        })
+        .map((c: SqlConnectionConfig) => ({
+          ...c,
+          engine:
+            c.engine === 'postgres' || c.engine === 'mysql' ? c.engine : ('sqlserver' as const),
+          password: decryptSecret(c.password)
+        }));
+      const validConnIds = new Set(validConnections.map((c) => c.id));
+      const validChats = Array.isArray(raw.chats)
+        ? raw.chats
+            .filter((chat) => validConnIds.has(chat.connectionId))
+            .map((chat) => ({
+              ...chat,
+              isOpen: chat.isOpen !== false
+            }))
+        : [];
+      const activeConnectionId =
+        raw.activeConnectionId && validConnIds.has(raw.activeConnectionId)
+          ? raw.activeConnectionId
+          : validConnections[0]?.id || null;
+      const activeChatId =
+        raw.activeChatId && validChats.some((c) => c.id === raw.activeChatId)
+          ? raw.activeChatId
+          : validChats[0]?.id || null;
+
       const merged: AppSettings = {
         ...structuredClone(DEFAULT_SETTINGS),
         ...raw,
         includeBetaUpdates,
         chatFontSize,
+        activeConnectionId,
+        activeChatId,
         ai: {
           ...DEFAULT_SETTINGS.ai,
           ...(raw.ai || {}),
           apiKey: decryptSecret(raw.ai?.apiKey)
         },
-        connections: (raw.connections || []).map((c: SqlConnectionConfig) => ({
-          ...c,
-          engine: c.engine || 'sqlserver',
-          password: decryptSecret(c.password)
-        })),
-        chats: Array.isArray(raw.chats)
-          ? raw.chats.map((chat) => ({
-              ...chat,
-              isOpen: chat.isOpen !== false
-            }))
-          : [],
+        connections: validConnections,
+        chats: validChats,
         favoriteRecipes: Array.isArray(raw.favoriteRecipes) ? raw.favoriteRecipes : []
       };
       return merged;

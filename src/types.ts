@@ -1,5 +1,5 @@
 export type AuthMode = 'sql' | 'ntlm';
-export type DbEngine = 'sqlserver' | 'sqlite';
+export type DbEngine = 'sqlserver' | 'postgres' | 'mysql';
 
 export interface SqlConnectionConfig {
   id: string;
@@ -15,7 +15,6 @@ export interface SqlConnectionConfig {
   domain?: string;
   encrypt: boolean;
   trustServerCertificate: boolean;
-  filePath?: string;
 }
 
 export type AiProvider = 'openai' | 'azure' | 'gemini';
@@ -118,11 +117,14 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  mode?: 'local' | 'ai' | 'command';
   sql?: string;
   sqlTitle?: string;
+  autoExecute?: boolean;
   explanation?: string[];
   candidateTables?: string[];
   schemaTable?: TableMeta;
+  tableList?: Array<{ fullName: string; label: string; columns: number; rowCount: number; fks: number }>;
   relationChain?: string[];
   searchHits?: Array<{ kind: string; location: string; info: string }>;
   openViewAction?: { label: string; view: AppView; dbaTab?: DbaPlugin };
@@ -176,7 +178,31 @@ export interface UpdateCheckResult {
   releaseNotes: string;
   downloadUrl?: string;
   assetName?: string;
+  checksumUrl?: string;
+  expectedSize?: number;
   isPortable: boolean;
+  error?: string;
+}
+
+export type UpdatePhase =
+  | 'idle'
+  | 'downloading'
+  | 'verifying'
+  | 'installing'
+  | 'portable_ready'
+  | 'error';
+
+export interface UpdateProgressState {
+  active: boolean;
+  phase: UpdatePhase;
+  percent: number;
+  targetVersion?: string;
+  assetName?: string;
+  isPortable?: boolean;
+  receivedBytes?: number;
+  totalBytes?: number;
+  verifiedSha256?: boolean;
+  message?: string;
   error?: string;
 }
 
@@ -205,6 +231,7 @@ export interface AppSettings {
   includeBetaUpdates: boolean;
   lastSeenReleaseVersion: string;
   chatFontSize: number;
+  chatAiEnabled: boolean;
   maxRows: number;
   queryTimeoutSec: number;
   learnedKeywords: string[];
@@ -220,14 +247,12 @@ export interface HelperSqlBridge {
   toggleFavoriteRecipe: (recipeKey: string) => Promise<AppSettings>;
   markKeywordLearned: (keyword: string) => Promise<AppSettings>;
 
-  // Connections & Multi-DB (SQL Server + SQLite)
+  // Connections & Multi-DB (SQL Server + PostgreSQL/Supabase + MySQL)
   testConnection: (cfg: SqlConnectionConfig) => Promise<{ ok: boolean; version?: string; error?: string }>;
   connect: (connectionId: string) => Promise<DatabaseSchema>;
   disconnect: (connectionId?: string) => Promise<{ ok: boolean }>;
   reloadSchema: (connectionId: string) => Promise<DatabaseSchema>;
   getSchema: (connectionId: string) => Promise<DatabaseSchema | null>;
-  pickSqliteFile: () => Promise<{ canceled: boolean; files: Array<{ name: string; filePath: string }> }>;
-  pickSqliteFolder: () => Promise<{ canceled: boolean; folderPath?: string; files: Array<{ name: string; filePath: string }> }>;
 
   // Query & plugins scoped to connectionId
   executeQuery: (connectionId: string, sqlText: string) => Promise<QueryResult>;
@@ -256,8 +281,15 @@ export interface HelperSqlBridge {
   getAppVersion: () => Promise<string>;
   checkForUpdates: () => Promise<UpdateCheckResult>;
   getReleaseNotes: () => Promise<{ releases: ReleaseNoteEntry[]; error?: string }>;
-  downloadAndInstallUpdate: (downloadUrl: string, assetName: string, isPortable: boolean) => Promise<{ ok: boolean; message?: string; error?: string }>;
+  getUpdateState: () => Promise<UpdateProgressState>;
+  downloadAndInstallUpdate: (
+    downloadUrl: string,
+    assetName: string,
+    isPortable: boolean,
+    options?: { checksumUrl?: string; expectedSize?: number; targetVersion?: string }
+  ) => Promise<{ ok: boolean; message?: string; error?: string }>;
   onUpdateProgress: (cb: (pct: number) => void) => () => void;
+  onUpdateState: (cb: (state: UpdateProgressState) => void) => () => void;
   onUpdateAvailable: (cb: (info: UpdateCheckResult) => void) => () => void;
   onOpenUpdatesView: (cb: () => void) => () => void;
 
