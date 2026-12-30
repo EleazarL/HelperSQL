@@ -17,7 +17,8 @@ export interface SqlConnectionConfig {
   trustServerCertificate: boolean;
 }
 
-export type AiProvider = 'openai' | 'azure' | 'gemini';
+export type AiProvider = 'openai' | 'deepseek' | 'gemini' | 'azure';
+export const SAVED_API_KEY_SENTINEL = '__SAVED_DPAPI_SECRET__';
 
 export interface AiConfig {
   provider: AiProvider;
@@ -26,6 +27,18 @@ export interface AiConfig {
   azureEndpoint?: string;
   azureDeployment?: string;
   azureApiVersion?: string;
+}
+
+export interface AiModelOption {
+  id: string;
+  label: string;
+}
+
+export interface AiModelsResult {
+  ok: boolean;
+  models: AiModelOption[];
+  allowManualDeployment?: boolean;
+  error?: string;
 }
 
 export type SkillLevel = 'principiante' | 'intermedio' | 'experto';
@@ -118,6 +131,10 @@ export interface StoredChatMessage {
   sql?: string;
   sqlTitle?: string;
   autoExecute?: boolean;
+  schemaVerified?: boolean;
+  unverifiedRefs?: string[];
+  semanticWarnings?: string[];
+  assumptions?: string[];
   explanation?: string[];
   candidateTables?: string[];
   schemaTable?: TableMeta;
@@ -145,6 +162,10 @@ export interface AiQueryResponse {
   sql?: string;
   title?: string;
   explanation?: string[];
+  schemaVerified?: boolean;
+  unverifiedRefs?: string[];
+  semanticWarnings?: string[];
+  assumptions?: string[];
 }
 
 export interface FavoriteQuery {

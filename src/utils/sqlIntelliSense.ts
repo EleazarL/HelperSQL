@@ -81,10 +81,22 @@ export const SLASH_COMMANDS: SlashCommandMeta[] = [
     description: 'Lista vistas, funciones y procedimientos disponibles en la base de datos'
   },
   {
+    name: '/recargar',
+    aliases: ['/esquema', '/reload'],
+    usage: '/recargar',
+    description: 'Recarga tablas, columnas y FKs en vivo desde la base de datos'
+  },
+  {
+    name: '/contexto',
+    aliases: ['/memoria', '/reset'],
+    usage: '/contexto',
+    description: 'Reinicia la memoria de la IA conservando los mensajes y resultados visibles'
+  },
+  {
     name: '/limpiar',
     aliases: ['/clear', '/cls'],
     usage: '/limpiar',
-    description: 'Limpia el historial visible de la consola en esta sesión'
+    description: 'Limpia la conversación visible y reinicia la memoria de la IA'
   },
   {
     name: '/ayuda',

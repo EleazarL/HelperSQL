@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import {
   ArrowDownCircle,
-  ChevronDown,
   Maximize2,
   Minus,
   Pin,
   PinOff,
-  RotateCcw,
   ShieldCheck,
   X
 } from 'lucide-react';
@@ -25,7 +23,6 @@ interface TitleBarProps {
   onOpenNewSession: () => void;
   onToggleAlwaysOnTop: () => void;
   onOpacityChange: (value: number) => void;
-  onResetAction: (mode: 'chat' | 'context' | 'schema') => void;
 }
 
 export const TitleBar: React.FC<TitleBarProps> = ({
@@ -39,10 +36,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onOpenUpdates,
   onOpenNewSession,
   onToggleAlwaysOnTop,
-  onOpacityChange,
-  onResetAction
+  onOpacityChange
 }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [opacity, setOpacity] = useState(1);
 
   const engineLabel = schema
@@ -159,56 +154,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         >
           {settings.alwaysOnTop ? <Pin className="w-3.5 h-3.5" /> : <PinOff className="w-3.5 h-3.5" />}
         </button>
-
-        {activeSession && (
-          <div className="relative">
-            <button
-              onClick={() => setMenuOpen((v) => !v)}
-              title="Reiniciar sesión actual"
-              className="h-7 px-1.5 rounded-md text-ink-secondary hover:bg-hover hover:text-ink-primary flex items-center gap-0.5 cursor-pointer transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <ChevronDown className="w-2.5 h-2.5" />
-            </button>
-            {menuOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 top-8 w-56 bg-panel border border-line-strong rounded-lg shadow-workbench py-1 z-50 text-xs">
-                  <div className="px-3 py-1.5 border-b border-line-subtle text-[10px] font-mono uppercase tracking-wider text-ink-muted truncate">
-                    Sesión · {activeSession.title}
-                  </div>
-                  <button
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onResetAction('chat');
-                    }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-hover text-ink-primary cursor-pointer transition-colors"
-                  >
-                    Limpiar conversación
-                  </button>
-                  <button
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onResetAction('context');
-                    }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-hover text-ink-primary cursor-pointer transition-colors"
-                  >
-                    Reiniciar contexto IA
-                  </button>
-                  <button
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onResetAction('schema');
-                    }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-hover text-ink-primary cursor-pointer transition-colors"
-                  >
-                    Recargar esquema SQL
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
 
         <div className="w-px h-4 bg-line-subtle mx-0.5" />
 

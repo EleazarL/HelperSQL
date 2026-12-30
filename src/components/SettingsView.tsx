@@ -1,18 +1,32 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   Cpu,
-  Eye,
-  EyeOff,
+  KeyRound,
   Loader2,
   Lock,
+  RefreshCw,
+  Search,
   Settings,
   ShieldCheck,
   TerminalSquare,
-  Type
+  Trash2,
+  Type,
+  X
 } from 'lucide-react';
-import { AiProvider, AppSettings } from '../types';
+import {
+  AiModelOption,
+  AiProvider,
+  AppSettings,
+  SAVED_API_KEY_SENTINEL
+} from '../types';
+import {
+  AI_PROVIDER_OPTIONS,
+  AiProviderLogo,
+  getAiProviderMeta
+} from './AiProviderLogo';
 import { BrandMark } from './BrandMark';
 
 export type SettingsTab = 'ai' | 'chat' | 'general';
@@ -39,11 +53,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [draft, setDraft] = useState<AppSettings>(settings);
-  const [showApiKey, setShowApiKey] = useState(false);
+  const [providerMenuOpen, setProviderMenuOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [modelFilter, setModelFilter] = useState('');
+  const [availableModels, setAvailableModels] = useState<AiModelOption[]>([]);
+  const [allowAzureManual, setAllowAzureManual] = useState(false);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+  const [loadedSignature, setLoadedSignature] = useState('');
   const [testingAi, setTestingAi] = useState(false);
   const [aiTestMsg, setAiTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
+  const fetchSeqRef = useRef(0);
 
   useEffect(() => {
     setTab(initialTab);
@@ -53,12 +75,221 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setDraft(settings);
   }, [settings]);
 
+  const currentProviderMeta = getAiProviderMeta(draft.ai.provider);
+  const trimmedKey = (draft.ai.apiKey || '').trim();
+  const isTokenSealed = trimmedKey === SAVED_API_KEY_SENTINEL;
+  const hasSavedTokenForProvider =
+    settings.ai.apiKey === SAVED_API_KEY_SENTINEL && settings.ai.provider === draft.ai.provider;
+  const trimmedAzureEndpoint = (draft.ai.azureEndpoint || '').trim();
+  const tokenSignature = `${draft.ai.provider}::${trimmedKey}::${
+    draft.ai.provider === 'azure' ? trimmedAzureEndpoint : ''
+  }`;
+
+  const canQueryToken =
+    (isTokenSealed || trimmedKey.length >= 10) &&
+    (draft.ai.provider !== 'azure' || /^https:\/\//i.test(trimmedAzureEndpoint));
+
+  const fetchModelsForDraft = async (aiCfg = draft.ai, sig = tokenSignature) => {
+    const seq = ++fetchSeqRef.current;
+    setLoadingModels(true);
+    setModelsError(null);
+    setAiTestMsg(null);
+    try {
+      const res = await window.helperSql.listAiModels(aiCfg);
+      if (seq !== fetchSeqRef.current) return;
+
+      if (!res.ok) {
+        setAvailableModels([]);
+        setAllowAzureManual(false);
+        setLoadedSignature('');
+        setModelsError(res.error || 'No se pudieron obtener los modelos de este token.');
+        setDraft((prev) => ({
+          ...prev,
+          ai: { ...prev.ai, model: '', azureDeployment: '' }
+        }));
+        return;
+      }
+
+      setAvailableModels(res.models || []);
+      setAllowAzureManual(Boolean(res.allowManualDeployment));
+      setLoadedSignature(sig);
+      setModelsError(null);
+
+      // Keep saved model only if it exists in the models returned by this token; otherwise keep empty until chosen
+      if ((res.models || []).length > 0) {
+        setDraft((prev) => {
+          const curModel =
+            prev.ai.provider === 'azure'
+              ? prev.ai.azureDeployment || prev.ai.model
+              : prev.ai.model;
+          const stillValid = res.models.some((m) => m.id === curModel);
+          if (stillValid) return prev;
+          return {
+            ...prev,
+            ai:
+              prev.ai.provider === 'azure'
+                ? { ...prev.ai, model: '', azureDeployment: '' }
+                : { ...prev.ai, model: '' }
+          };
+        });
+      }
+    } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
+      setAvailableModels([]);
+      setAllowAzureManual(false);
+      setLoadedSignature('');
+      setModelsError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (seq === fetchSeqRef.current) {
+        setLoadingModels(false);
+      }
+    }
+  };
+
+  // Automatically query available models whenever a valid-looking token is entered/changed or sealed
+  useEffect(() => {
+    if (!canQueryToken) {
+      fetchSeqRef.current += 1;
+      setLoadingModels(false);
+      setAvailableModels([]);
+      setAllowAzureManual(false);
+      setLoadedSignature('');
+      setModelsError(null);
+      setModelMenuOpen(false);
+      return;
+    }
+    if (loadedSignature === tokenSignature) return;
+
+    const delayMs = isTokenSealed ? 80 : 650;
+    const timer = setTimeout(() => {
+      fetchModelsForDraft(draft.ai, tokenSignature);
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [canQueryToken, tokenSignature, loadedSignature, isTokenSealed]);
+
+  const handleSelectProvider = (provider: AiProvider) => {
+    setProviderMenuOpen(false);
+    setModelMenuOpen(false);
+    setModelFilter('');
+    if (provider === draft.ai.provider) return;
+    fetchSeqRef.current += 1;
+    setAvailableModels([]);
+    setAllowAzureManual(false);
+    setLoadedSignature('');
+    setModelsError(null);
+    setAiTestMsg(null);
+
+    const restoringSavedProvider =
+      settings.ai.apiKey === SAVED_API_KEY_SENTINEL && settings.ai.provider === provider;
+
+    setDraft((prev) => ({
+      ...prev,
+      ai: restoringSavedProvider
+        ? { ...settings.ai }
+        : {
+            ...prev.ai,
+            provider,
+            apiKey: '',
+            model: '',
+            azureDeployment: ''
+          }
+    }));
+  };
+
+  const handleStartReplaceToken = () => {
+    fetchSeqRef.current += 1;
+    setAvailableModels([]);
+    setAllowAzureManual(false);
+    setLoadedSignature('');
+    setModelsError(null);
+    setAiTestMsg(null);
+    setModelMenuOpen(false);
+    setDraft((prev) => ({
+      ...prev,
+      ai: {
+        ...prev.ai,
+        apiKey: '',
+        model: '',
+        azureDeployment: ''
+      }
+    }));
+  };
+
+  const handleCancelReplaceToken = () => {
+    if (!hasSavedTokenForProvider) return;
+    fetchSeqRef.current += 1;
+    setLoadedSignature('');
+    setModelsError(null);
+    setAiTestMsg(null);
+    setModelMenuOpen(false);
+    setDraft((prev) => ({
+      ...prev,
+      ai: { ...settings.ai }
+    }));
+  };
+
+  const handleRemoveSavedToken = async () => {
+    fetchSeqRef.current += 1;
+    setAvailableModels([]);
+    setAllowAzureManual(false);
+    setLoadedSignature('');
+    setModelsError(null);
+    setAiTestMsg(null);
+    setModelMenuOpen(false);
+    const cleared: AppSettings = {
+      ...draft,
+      ai: {
+        ...draft.ai,
+        apiKey: '',
+        model: '',
+        azureDeployment: ''
+      }
+    };
+    setDraft(cleared);
+    await onSaveSettings(cleared);
+  };
+
+  const handleApiKeyChange = (nextKey: string) => {
+    setAiTestMsg(null);
+    setModelsError(null);
+    setModelMenuOpen(false);
+    const cleaned = nextKey.trim();
+    if (!cleaned) {
+      setAvailableModels([]);
+      setAllowAzureManual(false);
+      setLoadedSignature('');
+    }
+    setDraft((prev) => ({
+      ...prev,
+      ai: {
+        ...prev.ai,
+        apiKey: nextKey,
+        ...(cleaned ? {} : { model: '', azureDeployment: '' })
+      }
+    }));
+  };
+
   const handleTestAi = async () => {
+    const activeModel =
+      draft.ai.provider === 'azure'
+        ? (draft.ai.azureDeployment || draft.ai.model || '').trim()
+        : (draft.ai.model || '').trim();
+    if (!trimmedKey) {
+      setAiTestMsg({ ok: false, text: 'Ingresa tu API Key primero.' });
+      return;
+    }
+    if (!activeModel) {
+      setAiTestMsg({
+        ok: false,
+        text: 'Primero carga y selecciona un modelo disponible de tu token.'
+      });
+      return;
+    }
     setTestingAi(true);
     setAiTestMsg(null);
     try {
       const res = await window.helperSql.testAi(draft.ai);
-      if (res.ok) setAiTestMsg({ ok: true, text: `IA verificada: ${res.reply}` });
+      if (res.ok) setAiTestMsg({ ok: true, text: `IA verificada (${activeModel}): ${res.reply}` });
       else setAiTestMsg({ ok: false, text: res.error || 'Error al probar API de IA.' });
     } catch (err) {
       setAiTestMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
@@ -85,11 +316,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     await onSaveSettings(next);
   };
 
-  const defaultModels: Record<AiProvider, string[]> = {
-    openai: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'],
-    gemini: ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'],
-    azure: ['gpt-4o-mini', 'gpt-4o']
-  };
+  const filteredModels = useMemo(() => {
+    const q = modelFilter.trim().toLowerCase();
+    if (!q) return availableModels;
+    return availableModels.filter(
+      (m) => m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q)
+    );
+  }, [availableModels, modelFilter]);
+
+  const isModelUnlocked =
+    loadedSignature === tokenSignature &&
+    (availableModels.length > 0 || (draft.ai.provider === 'azure' && allowAzureManual));
+
+  const selectedModelValue =
+    draft.ai.provider === 'azure'
+      ? draft.ai.azureDeployment || draft.ai.model || ''
+      : draft.ai.model || '';
 
   const chatFontSize = draft.chatFontSize || 13;
 
@@ -165,67 +407,268 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div>
                 <h3 className="font-semibold text-sm text-ink-primary">Proveedor y credenciales</h3>
                 <p className="text-ink-secondary leading-relaxed mt-0.5">
-                  Esta configuración de IA aplica para todas tus sesiones.
+                  Elige tu proveedor e ingresa tu API Key: los modelos disponibles se cargarán
+                  automáticamente desde tu token.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="space-y-1">
-                  <span className="text-ink-secondary">Proveedor de IA en la nube</span>
-                  <select
-                    value={draft.ai.provider}
-                    onChange={(e) => {
-                      const provider = e.target.value as AiProvider;
-                      setDraft({
-                        ...draft,
-                        ai: { ...draft.ai, provider, model: defaultModels[provider][0] }
-                      });
+                {/* Custom Provider Dropdown with Vector Brand Logos */}
+                <div className="space-y-1 relative">
+                  <span className="block text-ink-secondary">Proveedor de IA en la nube</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProviderMenuOpen((v) => !v);
+                      setModelMenuOpen(false);
                     }}
-                    className="w-full px-2.5 py-2 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary focus:outline-none"
+                    className={`w-full px-2.5 py-2 rounded-md bg-code border text-ink-primary flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      providerMenuOpen
+                        ? 'border-copper-500'
+                        : 'border-line-strong hover:border-copper-500/70'
+                    }`}
                   >
-                    <option value="openai">OpenAI (ChatGPT API)</option>
-                    <option value="gemini">Google Gemini API</option>
-                    <option value="azure">Azure OpenAI (corporativo)</option>
-                  </select>
-                </label>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <AiProviderLogo provider={draft.ai.provider} className="w-4 h-4 shrink-0" />
+                      <span className="truncate font-medium">{currentProviderMeta.name}</span>
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-ink-muted shrink-0 transition-transform ${
+                        providerMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
 
-                <label className="space-y-1">
-                  <span className="text-ink-secondary">
-                    {draft.ai.provider === 'azure' ? 'Deployment' : 'Modelo'}
-                  </span>
-                  <input
-                    list="ai-model-suggestions"
-                    value={
-                      draft.ai.provider === 'azure' ? draft.ai.azureDeployment || '' : draft.ai.model
-                    }
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        ai:
-                          draft.ai.provider === 'azure'
-                            ? { ...draft.ai, azureDeployment: e.target.value, model: e.target.value }
-                            : { ...draft.ai, model: e.target.value }
-                      })
-                    }
-                    className="w-full px-2.5 py-2 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
-                  />
-                  <datalist id="ai-model-suggestions">
-                    {defaultModels[draft.ai.provider].map((m) => (
-                      <option key={m} value={m} />
-                    ))}
-                  </datalist>
-                </label>
+                  {providerMenuOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-30"
+                        onClick={() => setProviderMenuOpen(false)}
+                      />
+                      <div
+                        role="listbox"
+                        aria-label="Seleccionar proveedor de IA"
+                        className="absolute left-0 right-0 top-full mt-1 z-40 rounded-lg bg-panel border border-line-strong shadow-workbench py-1 overflow-hidden"
+                      >
+                        {AI_PROVIDER_OPTIONS.map((opt) => {
+                          const active = opt.id === draft.ai.provider;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="option"
+                              aria-selected={active}
+                              onClick={() => handleSelectProvider(opt.id)}
+                              className={`w-full px-2.5 py-2 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                active
+                                  ? 'bg-copper-500/15 text-ink-primary'
+                                  : 'text-ink-secondary hover:bg-hover hover:text-ink-primary'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <AiProviderLogo provider={opt.id} className="w-4 h-4 shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="font-medium text-xs text-ink-primary truncate">
+                                    {opt.name}
+                                  </div>
+                                  <div className="text-[10px] font-mono text-ink-muted truncate">
+                                    {opt.hostHint}
+                                  </div>
+                                </div>
+                              </div>
+                              {active && <Check className="w-3.5 h-3.5 text-copper-400 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Token-Driven Model Selector (Empty & Locked until token returns models) */}
+                <div className="space-y-1 relative">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-secondary">
+                      {draft.ai.provider === 'azure' ? 'Deployment / Modelo' : 'Modelo'}
+                    </span>
+                    {loadingModels ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono text-copper-300">
+                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                        Consultando...
+                      </span>
+                    ) : isModelUnlocked && availableModels.length > 0 ? (
+                      <span className="text-[10px] font-mono text-jade-400 tabular-nums">
+                        {availableModels.length} disponible{availableModels.length === 1 ? '' : 's'}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono text-ink-muted">
+                        <Lock className="w-2.5 h-2.5" />
+                        Bloqueado
+                      </span>
+                    )}
+                  </div>
+
+                  {draft.ai.provider === 'azure' && allowAzureManual && availableModels.length === 0 ? (
+                    <input
+                      value={draft.ai.azureDeployment || ''}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          ai: {
+                            ...draft.ai,
+                            azureDeployment: e.target.value,
+                            model: e.target.value
+                          }
+                        })
+                      }
+                      placeholder="Nombre del Deployment en Azure..."
+                      className="w-full px-2.5 py-2 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
+                    />
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={!isModelUnlocked || loadingModels}
+                        onClick={() => {
+                          if (!isModelUnlocked) return;
+                          setModelMenuOpen((v) => !v);
+                          setProviderMenuOpen(false);
+                          setModelFilter('');
+                        }}
+                        title={
+                          isModelUnlocked
+                            ? 'Selecciona un modelo habilitado en tu token'
+                            : 'Ingresa una API Key válida para desbloquear los modelos disponibles'
+                        }
+                        className={`w-full px-2.5 py-2 rounded-md bg-code border flex items-center justify-between gap-2 transition-colors ${
+                          !isModelUnlocked || loadingModels
+                            ? 'border-line-subtle text-ink-muted opacity-65 cursor-not-allowed'
+                            : modelMenuOpen
+                            ? 'border-copper-500 text-ink-primary cursor-pointer'
+                            : 'border-line-strong hover:border-copper-500/70 text-ink-primary cursor-pointer'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          {loadingModels ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-copper-400 shrink-0" />
+                          ) : isModelUnlocked ? (
+                            <AiProviderLogo
+                              provider={draft.ai.provider}
+                              className="w-3.5 h-3.5 shrink-0"
+                            />
+                          ) : (
+                            <Lock className="w-3.5 h-3.5 text-ink-muted shrink-0" />
+                          )}
+                          <span className="truncate font-mono text-[11px]">
+                            {loadingModels
+                              ? 'Cargando modelos del token...'
+                              : !isModelUnlocked
+                              ? draft.ai.provider === 'azure' && !/^https:\/\//i.test(trimmedAzureEndpoint)
+                                ? 'Ingresa Endpoint HTTPS y API Key'
+                                : 'Ingresa tu API Key para cargar modelos'
+                              : selectedModelValue || 'Selecciona un modelo...'}
+                          </span>
+                        </span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-ink-muted shrink-0 transition-transform ${
+                            modelMenuOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {modelMenuOpen && isModelUnlocked && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-30"
+                            onClick={() => setModelMenuOpen(false)}
+                          />
+                          <div
+                            role="listbox"
+                            aria-label="Seleccionar modelo"
+                            className="absolute left-0 right-0 top-full mt-1 z-40 rounded-lg bg-panel border border-line-strong shadow-workbench overflow-hidden"
+                          >
+                            {availableModels.length > 6 && (
+                              <div className="p-1.5 border-b border-line-subtle bg-rail/80 flex items-center gap-1.5">
+                                <Search className="w-3 h-3 text-ink-muted shrink-0 ml-1" />
+                                <input
+                                  type="text"
+                                  value={modelFilter}
+                                  onChange={(e) => setModelFilter(e.target.value)}
+                                  placeholder="Filtrar modelos..."
+                                  autoFocus
+                                  className="flex-1 bg-transparent text-ink-primary placeholder-ink-muted font-mono text-[11px] focus:outline-none min-w-0"
+                                />
+                              </div>
+                            )}
+                            <div className="max-h-52 overflow-y-auto py-1">
+                              {filteredModels.length === 0 ? (
+                                <div className="px-3 py-2 text-[11px] text-ink-muted font-mono">
+                                  Sin coincidencias para &quot;{modelFilter}&quot;
+                                </div>
+                              ) : (
+                                filteredModels.map((m) => {
+                                  const active = m.id === selectedModelValue;
+                                  return (
+                                    <button
+                                      key={m.id}
+                                      type="button"
+                                      role="option"
+                                      aria-selected={active}
+                                      onClick={() => {
+                                        setModelMenuOpen(false);
+                                        setDraft((prev) => ({
+                                          ...prev,
+                                          ai:
+                                            prev.ai.provider === 'azure'
+                                              ? {
+                                                  ...prev.ai,
+                                                  model: m.id,
+                                                  azureDeployment: m.id
+                                                }
+                                              : { ...prev.ai, model: m.id }
+                                        }));
+                                      }}
+                                      className={`w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                        active
+                                          ? 'bg-copper-500/15 text-ink-primary'
+                                          : 'text-ink-secondary hover:bg-hover hover:text-ink-primary'
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-2 min-w-0">
+                                        <AiProviderLogo
+                                          provider={draft.ai.provider}
+                                          className="w-3.5 h-3.5 shrink-0"
+                                        />
+                                        <span className="font-mono text-[11px] truncate">
+                                          {m.label}
+                                        </span>
+                                      </span>
+                                      {active && (
+                                        <Check className="w-3.5 h-3.5 text-copper-400 shrink-0" />
+                                      )}
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
 
               {draft.ai.provider === 'azure' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="space-y-1">
-                    <span className="text-ink-secondary">Azure Endpoint</span>
+                    <span className="text-ink-secondary">Azure Endpoint (HTTPS)</span>
                     <input
                       value={draft.ai.azureEndpoint || ''}
-                      onChange={(e) =>
-                        setDraft({ ...draft, ai: { ...draft.ai, azureEndpoint: e.target.value } })
-                      }
+                      onChange={(e) => {
+                        setLoadedSignature('');
+                        setDraft({ ...draft, ai: { ...draft.ai, azureEndpoint: e.target.value } });
+                      }}
                       placeholder="https://mi-recurso.openai.azure.com"
                       className="w-full px-2.5 py-2 rounded-md bg-code border border-line-strong focus:border-copper-500 text-ink-primary font-mono focus:outline-none"
                     />
@@ -243,27 +686,120 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               )}
 
-              <label className="block space-y-1">
-                <span className="text-ink-secondary">API Key (cifrada con Windows DPAPI)</span>
-                <div className="flex items-center bg-code border border-line-strong focus-within:border-copper-500 rounded-md">
-                  <input
-                    type={showApiKey ? 'text' : 'password'}
-                    value={draft.ai.apiKey}
-                    onChange={(e) =>
-                      setDraft({ ...draft, ai: { ...draft.ai, apiKey: e.target.value } })
-                    }
-                    placeholder="Pega tu API Key aquí..."
-                    className="flex-1 px-2.5 py-2 bg-transparent text-ink-primary placeholder-ink-muted font-mono focus:outline-none min-w-0"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowApiKey((v) => !v)}
-                    className="px-2.5 text-ink-muted hover:text-ink-primary cursor-pointer"
-                  >
-                    {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="block text-ink-secondary">
+                    Token / API Key de {currentProviderMeta.shortName} (cifrada con Windows DPAPI)
+                  </span>
+                  {isTokenSealed && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-mono text-jade-400">
+                      <ShieldCheck className="w-3 h-3" />
+                      Sellado y oculto
+                    </span>
+                  )}
                 </div>
-              </label>
+
+                {isTokenSealed ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      title="Por seguridad, un token guardado ya no puede verse ni editarse. Usa 'Agregar otro token' para reemplazarlo."
+                      className="flex-1 min-w-[200px] px-2.5 py-2 rounded-md bg-code/80 border border-jade-500/35 flex items-center justify-between gap-2 select-none cursor-default"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Lock className="w-3.5 h-3.5 text-jade-400 shrink-0" />
+                        <span className="font-mono text-ink-primary tracking-widest text-[11px] truncate">
+                          ••••••••••••••••••••••••••••
+                        </span>
+                      </span>
+                      <span className="text-[10px] font-mono text-ink-muted shrink-0 hidden sm:inline">
+                        Solo escritura
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleStartReplaceToken}
+                      className="px-3 py-2 rounded-md bg-copper-500/15 hover:bg-copper-500/25 border border-copper-500/45 text-copper-300 font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      Agregar otro token
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!canQueryToken || loadingModels}
+                      onClick={() => fetchModelsForDraft(draft.ai, tokenSignature)}
+                      title="Recargar modelos disponibles usando tu token guardado"
+                      className="px-2.5 py-2 rounded-md bg-elevated hover:bg-hover disabled:opacity-45 border border-line-subtle text-ink-primary inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed shrink-0 transition-colors"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 text-copper-400 ${loadingModels ? 'animate-spin' : ''}`}
+                      />
+                      <span className="hidden sm:inline">Cargar modelos</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleRemoveSavedToken}
+                      title="Eliminar token guardado"
+                      className="p-2 rounded-md bg-elevated hover:bg-rose-500/15 border border-line-subtle hover:border-rose-500/40 text-ink-muted hover:text-rose-300 cursor-pointer shrink-0 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2">
+                      <div className="flex-1 flex items-center bg-code border border-line-strong focus-within:border-copper-500 rounded-md min-w-0">
+                        <Lock className="w-3.5 h-3.5 text-ink-muted ml-2.5 shrink-0" />
+                        <input
+                          type="password"
+                          value={draft.ai.apiKey}
+                          onChange={(e) => handleApiKeyChange(e.target.value)}
+                          placeholder={`Pega tu nuevo token (${currentProviderMeta.keyPlaceholder})`}
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="flex-1 px-2.5 py-2 bg-transparent text-ink-primary placeholder-ink-muted font-mono focus:outline-none min-w-0"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canQueryToken || loadingModels}
+                        onClick={() => fetchModelsForDraft(draft.ai, tokenSignature)}
+                        title="Consultar los modelos disponibles con este token"
+                        className="px-3 py-2 rounded-md bg-elevated hover:bg-hover disabled:opacity-45 border border-line-subtle text-ink-primary font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed shrink-0 transition-colors"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 text-copper-400 ${loadingModels ? 'animate-spin' : ''}`}
+                        />
+                        Cargar modelos
+                      </button>
+                      {hasSavedTokenForProvider && (
+                        <button
+                          type="button"
+                          onClick={handleCancelReplaceToken}
+                          title="Cancelar y conservar el token guardado"
+                          className="px-2.5 py-2 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-secondary hover:text-ink-primary inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Cancelar
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-ink-muted leading-relaxed">
+                      Al pulsar <strong className="text-ink-secondary">Guardar cambios</strong>, el
+                      token se cifrará con Windows DPAPI y quedará sellado (ya no podrá verse ni
+                      editarse; solo reemplazarse por otro).
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {modelsError && (
+                <div className="p-2.5 rounded-md border bg-rose-500/10 border-rose-500/40 text-rose-300 font-mono text-[11px] break-words">
+                  {modelsError}
+                </div>
+              )}
 
               {aiTestMsg && (
                 <div
@@ -279,8 +815,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <button
                 onClick={handleTestAi}
-                disabled={testingAi}
-                className="px-3.5 py-2 rounded-md bg-elevated hover:bg-hover border border-line-subtle text-ink-primary font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                disabled={testingAi || !trimmedKey || !selectedModelValue}
+                className="px-3.5 py-2 rounded-md bg-elevated hover:bg-hover disabled:opacity-45 border border-line-subtle text-ink-primary font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 {testingAi && <Loader2 className="w-3.5 h-3.5 animate-spin text-copper-400" />}
                 Probar conexión con IA

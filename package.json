@@ -1,6 +1,6 @@
 {
   "name": "helpersql-desktop",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "HelperSQL — Workbench flotante nativo de Windows con IA para SQL Server, PostgreSQL/Supabase y MySQL (solo lectura estricta)",
   "author": "EleazarL",
   "license": "MIT",

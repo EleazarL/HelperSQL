@@ -121,7 +121,7 @@ jobs:
         run: |
           $tag = $env:RELEASE_TAG
           $ver = $env:RELEASE_VERSION
-          $title = "HelperSQL v$ver (Beta) — Consola SQL Local IntelliSense, Comandos / y Multi-Motor"
+          $title = "HelperSQL v$ver (Beta) — Validación Semántica JOIN/SUM, Sellos Separados y DeepSeek"
           $setupName = "HelperSQL-Setup-$ver.exe"
           $portableName = "HelperSQL-Portable-$ver.exe"
           $setupPath = "release/$setupName"
@@ -129,20 +129,20 @@ jobs:
           $checksumPath = "release/SHA256SUMS.txt"
 
           $notesBody = @(
-            "## HelperSQL v$ver — Canal Beta (Consola SQL Local + Multi-Motor + Actualizador Blindado)"
+            "## HelperSQL v$ver — Canal Beta (Validación Semántica JOIN/SUM + Sellos Separados + DeepSeek)"
             ''
-            '> **Pre-release Beta unificada:** conserva tus conexiones y sesiones, usa icono **BETA** en Windows y puedes volver a Estable en 1 clic desde **Actualizaciones y Notas Release**.'
+            '> **Pre-release Beta unificada:** conserva tus conexiones y sesiones, usa icono **BETA** en Windows y puedes volver a Estable (`v1.5.44`) en 1 clic desde **Actualizaciones y Notas Release**.'
             ''
-            '### ¿Qué incluye esta Beta v1.5?'
-            '- **Consola SQL Local sin IA (estilo VS Code) + Switch `SQL Local` ↔ `IA`:** usa la consola sin API Key para ejecutar `SELECT` en solo lectura con autocompletado predictivo de tablas, columnas (`tabla.`), auto-`JOIN` por FK, corrección de typos (`SELECT * FROMT`), `Tab` para completar, `Enter` salto de línea y `Ctrl+Enter` para ejecutar.'
-            '- **Sistema local de comandos rápidos (`/`):** `/tablas`, `/buscar`, `/ver`, `/top`, `/contar`, `/join`, `/funciones`, `/limpiar` y `/ayuda` (0 tokens, respuesta inmediata).'
-            '- **Diagrama ER con iconografía vectorial profesional (0 emojis):** iconos SVG nativos de tabla, `PK`, `FK` y tipos de dato (`Num`, `Texto`, `Fecha`, `Bool`) conservados al exportar `.svg`.'
-            '- **Actualización e instalación protegidas contra corrupción:** pantalla de bloqueo durante descarga/verificación/instalación, descarga atómica `.part`, verificación criptográfica **SHA-256** (`SHA256SUMS.txt`) + `PE/MZ` y bloqueo de Cancelar/`[X]` en el instalador NSIS.'
-            '- **Soporte nativo para 3 motores remotos (100% Solo Lectura):** **SQL Server** (`1433`), **PostgreSQL / Supabase / Neon** (`5432`/`6543`) y **MySQL / MariaDB** (`3306`), con formulario simplificado y pegado inteligente de URI.'
-            '- **Nuevo formulario de conexión simplificado:** solo 4 campos esenciales a la vista, **pegado inteligente de Connection String / URI** (detecta Supabase y el placeholder `[YOUR-DATABASE-PASSWORD]`) y desplegable **Opciones avanzadas**.'
-            '- **Enfoque 100% bases de datos remotas:** se retiró SQLite para mantener un instalador más ligero y enfocado en servidores/nube.'
-            '- **Seguridad Solo Lectura multi-dialecto + Modo Solo Copiar:** validación léxica + AST por dialecto (`TransactSQL`, `PostgreSQL`, `MySQL`) + bloqueo a nivel motor (`BEGIN READ ONLY` en Postgres, `TRANSACTION READ ONLY` en MySQL, `readOnlyIntent` en SQL Server).'
-            '- **Esquema Real, Buscador FK y Diagrama ER:** filtrado automático de esquemas internos de Supabase dejando limpios tus esquemas reales (`public`, etc.).'
+            '### ¿Qué incluye esta Beta v1.6?'
+            '- **Validación semántica de `LEFT JOIN` y agregaciones + autocorrección:** detecta y corrige filtros en `LEFT JOIN ... ON` que no excluyen filas dentro de `SUM`/`COUNT`, filtros `WHERE` o `INNER JOIN` que anulan `LEFT JOIN`, y `COUNT(*)` sobre uniones externas.'
+            '- **Sellos separados (`Tablas/cols OK` vs `JOIN/SUM OK` / `Alerta lógica`) + `Supuestos`:** separa la existencia de nombres en el esquema de la validación lógica de la consulta y muestra los supuestos clave aplicados.'
+            '- **Explicaciones breves y origen claro (`Resumen IA` vs `Desglose local`):** explicaciones cortas y fáciles de leer (1 frase + 3–4 viñetas de una línea), diferenciando cuándo responde la IA y cuándo es un desglose local inmediato.'
+            '- **Controles visibles en la consola y comandos `/` ejecutables:** botones directos para **Esquema** (`/recargar`), **Memoria IA (`N/8`)** (`/contexto`) y **Limpiar** (`/limpiar`), más aviso preventivo a partir de 6 turnos para reiniciar la memoria en 1 clic.'
+            '- **Copiar resultados en tabla + tarjetas separadas para múltiples `SELECT`:** botón **Copiar tabla** (formato listo para Excel/Sheets) junto a **Exportar CSV**, y división automática en tarjetas ejecutables independientes cuando una respuesta incluye varios `SELECT`/`WITH` de solo lectura.'
+            '- **Integración oficial de DeepSeek API + Logos vectoriales de IA:** soporte nativo para `api.deepseek.com` y selector con isotipos SVG para **OpenAI**, **DeepSeek**, **Google Gemini** y **Azure OpenAI**.'
+            '- **Modelos dinámicos + Bóveda sellada (DPAPI):** el selector de modelo se desbloquea con los modelos reales de tu clave y, una vez guardada, queda sellada en Windows DPAPI (solo lectura oculta, con botón **«Agregar otro token»**).'
+            '- **Compatibilidad total con OpenAI GPT-5 / o3 / o4:** soporte para `max_completion_tokens`, omisión de `temperature` incompatible y reintento automático ante `HTTP 400`.'
+            '- **Todo lo de v1.5 Estable incluido:** PostgreSQL/Supabase, SQL Server y MySQL, Consola SQL Local con IntelliSense, Diagrama ER vectorial y actualizador blindado con verificación SHA-256.'
             ''
             '---'
             ''

@@ -10,6 +10,8 @@ import {
 export interface LocalCommandOutcome {
   handled: boolean;
   clearChat?: boolean;
+  resetContext?: boolean;
+  reloadSchema?: boolean;
   reply?: Omit<ChatMessage, 'id'>;
 }
 
@@ -53,6 +55,16 @@ export async function runLocalSlashCommand(
   const scopedTables = getScopedTables(schema, options.schemaFilter);
   const engine = schema.engine;
 
+  // /recargar | /esquema | /reload
+  if (cmd === '/recargar' || cmd === '/esquema' || cmd === '/reload') {
+    return { handled: true, reloadSchema: true };
+  }
+
+  // /contexto | /memoria | /reset
+  if (cmd === '/contexto' || cmd === '/memoria' || cmd === '/reset') {
+    return { handled: true, resetContext: true };
+  }
+
   // /limpiar | /clear | /cls
   if (cmd === '/limpiar' || cmd === '/clear' || cmd === '/cls') {
     return { handled: true, clearChat: true };
@@ -67,7 +79,7 @@ export async function runLocalSlashCommand(
         role: 'assistant',
         mode: 'command',
         text:
-          `Comandos rápidos locales (0 tokens, respuesta inmediata):\n\n` +
+          `Comandos rápidos locales (respuesta inmediata):\n\n` +
           `${lines.join('\n')}\n\n` +
           `Atajos de consola SQL:\n` +
           `• Tab — Aceptar predicción / autocompletar tabla, columna o JOIN\n` +

@@ -15,6 +15,7 @@ import {
   askSqlAssistant,
   explainSqlWithAi,
   fixSqlErrorWithAi,
+  listAiModels,
   testAiConnection
 } from './services/aiService';
 import { findRelationPath } from './services/relationPath';
@@ -25,6 +26,7 @@ import {
   AiConfig,
   AppSettings,
   ChatTurn,
+  SAVED_API_KEY_SENTINEL,
   SkillLevel,
   SqlConnectionConfig,
   UpdateCheckResult,
@@ -370,30 +372,65 @@ async function runBackgroundUpdateCheck(force = false): Promise<void> {
   }
 }
 
+function sanitizeSettingsForRenderer(settings: AppSettings): AppSettings {
+  return {
+    ...settings,
+    ai: {
+      ...settings.ai,
+      apiKey: settings.ai.apiKey?.trim() ? SAVED_API_KEY_SENTINEL : ''
+    }
+  };
+}
+
+function resolveAiConfigWithStoredSecret(ai: AiConfig): AiConfig {
+  if (ai.apiKey === SAVED_API_KEY_SENTINEL) {
+    const stored = store.loadSettings();
+    return {
+      ...ai,
+      apiKey: stored.ai.apiKey || ''
+    };
+  }
+  return ai;
+}
+
 function registerIpcHandlers(): void {
-  // Settings
-  ipcMain.handle('settings:get', () => store.loadSettings());
+  // Settings (never return plaintext saved API key back to renderer!)
+  ipcMain.handle('settings:get', () => sanitizeSettingsForRenderer(store.loadSettings()));
 
   ipcMain.handle('settings:save', (_ev, next: AppSettings) => {
     const prev = store.loadSettings();
-    store.saveSettings(next);
-    mainWindow?.setAlwaysOnTop(next.alwaysOnTop);
-    registerShortcut(next.globalShortcut);
-    applyLaunchOnStartup(next.launchOnStartup);
-    if (prev.includeBetaUpdates !== next.includeBetaUpdates) {
+    const resolvedNext: AppSettings = {
+      ...next,
+      ai: {
+        ...next.ai,
+        apiKey:
+          next.ai.apiKey === SAVED_API_KEY_SENTINEL
+            ? prev.ai.apiKey || ''
+            : (next.ai.apiKey || '').trim()
+      }
+    };
+    store.saveSettings(resolvedNext);
+    mainWindow?.setAlwaysOnTop(resolvedNext.alwaysOnTop);
+    registerShortcut(resolvedNext.globalShortcut);
+    applyLaunchOnStartup(resolvedNext.launchOnStartup);
+    if (prev.includeBetaUpdates !== resolvedNext.includeBetaUpdates) {
       lastNotifiedVersion = null;
     }
-    if (next.autoUpdate && latestDetectedUpdate?.hasUpdate && !autoUpdatingNow) {
+    if (resolvedNext.autoUpdate && latestDetectedUpdate?.hasUpdate && !autoUpdatingNow) {
       runBackgroundUpdateCheck(true).catch(() => {});
     }
-    return store.loadSettings();
+    return sanitizeSettingsForRenderer(store.loadSettings());
   });
 
-  ipcMain.handle('settings:toggleFavorite', (_ev, fav) => store.toggleFavorite(fav));
-  ipcMain.handle('settings:toggleFavoriteRecipe', (_ev, recipeKey: string) =>
-    store.toggleFavoriteRecipe(recipeKey)
+  ipcMain.handle('settings:toggleFavorite', (_ev, fav) =>
+    sanitizeSettingsForRenderer(store.toggleFavorite(fav))
   );
-  ipcMain.handle('settings:learnKeyword', (_ev, kw: string) => store.markKeywordLearned(kw));
+  ipcMain.handle('settings:toggleFavoriteRecipe', (_ev, recipeKey: string) =>
+    sanitizeSettingsForRenderer(store.toggleFavoriteRecipe(recipeKey))
+  );
+  ipcMain.handle('settings:learnKeyword', (_ev, kw: string) =>
+    sanitizeSettingsForRenderer(store.markKeywordLearned(kw))
+  );
 
   // Multi-DB Connections (SQL Server, PostgreSQL/Supabase, MySQL/MariaDB)
   ipcMain.handle('sql:test', (_ev, cfg: SqlConnectionConfig) => dbManager.testConnection(cfg));
@@ -474,7 +511,12 @@ function registerIpcHandlers(): void {
   );
 
   // Cloud AI
-  ipcMain.handle('ai:test', (_ev, ai: AiConfig) => testAiConnection(ai));
+  ipcMain.handle('ai:test', (_ev, ai: AiConfig) =>
+    testAiConnection(resolveAiConfigWithStoredSecret(ai))
+  );
+  ipcMain.handle('ai:listModels', (_ev, ai: AiConfig) =>
+    listAiModels(resolveAiConfigWithStoredSecret(ai))
+  );
 
   ipcMain.handle(
     'ai:ask',
