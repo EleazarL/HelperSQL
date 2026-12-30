@@ -4,10 +4,11 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
-## v1.6.0-beta — Verificación Anti-Alucinación SQL, Memoria IA Visible, DeepSeek API y Bóveda Sellada
+## v1.6.0-beta — Validación Semántica de JOIN/Agregaciones, Sellos Separados, Memoria IA Visible y DeepSeek
 
 ### Novedades (Canal Beta)
-- **Validación determinista anti-alucinación SQL (`Esquema verificado` / `Revisar esquema`):** cada consulta generada se verifica en tiempo real contra las tablas, vistas y columnas cargadas de tu sesión. Si la IA menciona una tabla o columna inexistente, HelperSQL ejecuta automáticamente 1 autocorrección silenciosa con los nombres reales del esquema y marca la tarjeta con su sello de verificación.
+- **Validación semántica de `LEFT JOIN` y agregaciones + autocorrección automática:** detecta trampas relacionales donde el SQL es sintácticamente válido pero incumple filtros de negocio (filtros en `LEFT JOIN ... ON` que no excluyen filas en `SUM`/`AVG`/`COUNT`, filtros `WHERE` o `INNER JOIN` posteriores que eliminan registros sin coincidencias, y `COUNT(*)` sobre `LEFT JOIN`) y dispara automáticamente 1 autocorrección silenciosa antes de entregar la consulta.
+- **Sellos separados de nombres vs. lógica + barra de `Supuestos`:** se matizó el antiguo sello generalista por dos indicadores independientes (**`Tablas/cols OK`** para existencia de identificadores y **`JOIN/SUM OK`** / **`Alerta lógica`** para semántica de uniones y agregaciones), además de mostrar explícitamente los supuestos aplicados (conservación de filas sin coincidencias en `LEFT JOIN`, conversión de `NULL` a `0` y criterio de desempate).
 - **Explicaciones breves, claras y con origen diferenciado (`Resumen IA` vs `Desglose local`):** las explicaciones de IA se limitan a 1 frase directa + máximo 3–4 viñetas cortas en español sencillo; en modo local o comandos rápidos, **Explicar** genera un desglose instantáneo sobre tu esquema sin llamadas externas y sin jerga innecesaria en la interfaz.
 - **Controles visibles en la barra del chat y comandos `/` ejecutables:** **Esquema** (`/recargar`), **Memoria IA (`N/8`)** (`/contexto` / `/memoria`) y **Limpiar** (`/limpiar`) ahora viven directamente en la barra de la consola (fuera del menú oculto superior). Además, al alcanzar 6+ turnos en modo IA, aparece un aviso preventivo con botón **Reiniciar memoria** en 1 clic.
 - **Copiar resultados en tabla (TSV) + tarjetas separadas para múltiples `SELECT`:** botón **Copiar tabla** junto a **Exportar CSV** para pegar resultados directo en Excel/Sheets, y separación automática en tarjetas ejecutables independientes cuando una respuesta incluye varios `SELECT`/`WITH` de solo lectura.

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Info,
   Loader2,
   Lock,
   Play,
@@ -22,6 +23,7 @@ import {
   formatResultAsTsv,
   sanitizeCsvCell
 } from '../../electron/services/sqlLexicalCheck';
+import { analyzeSqlSemantics } from '../../electron/services/sqlSemanticCheck';
 import { SORTED_GLOSSARY_KEYS } from '../data/glossary';
 import { DatabaseSchema, QueryResult } from '../types';
 import { buildLocalSqlBreakdown } from '../utils/sqlLocalExplainer';
@@ -34,6 +36,8 @@ interface SqlCodeCardProps {
   schema?: DatabaseSchema | null;
   schemaVerified?: boolean;
   unverifiedRefs?: string[];
+  semanticWarnings?: string[];
+  assumptions?: string[];
   sourceMode?: 'local' | 'ai' | 'command';
   aiActive?: boolean;
   fontSize?: number;
@@ -60,6 +64,8 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   schema,
   schemaVerified,
   unverifiedRefs,
+  semanticWarnings,
+  assumptions,
   sourceMode,
   aiActive = false,
   fontSize = 13,
@@ -101,6 +107,21 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
       refs: res.unverifiedRefs
     };
   }, [schemaVerified, unverifiedRefs, schema, sql]);
+
+  const liveSemantics = useMemo(() => analyzeSqlSemantics(sql, schema), [sql, schema]);
+
+  const mergedSemanticWarnings = useMemo(() => {
+    const combined = [
+      ...(semanticWarnings || []),
+      ...liveSemantics.issues.map((i) => i.summary)
+    ];
+    return Array.from(new Set(combined));
+  }, [semanticWarnings, liveSemantics]);
+
+  const mergedAssumptions = useMemo(() => {
+    const combined = [...(assumptions || []), ...liveSemantics.assumptions];
+    return Array.from(new Set(combined));
+  }, [assumptions, liveSemantics]);
 
   const useAiForExplain = Boolean(
     sourceMode === 'ai'
@@ -252,16 +273,16 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
           <Terminal className="w-3.5 h-3.5 text-copper-400 shrink-0" />
           <span className="font-medium text-ink-primary truncate">{title}</span>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {effectiveGrounding && (
             effectiveGrounding.verified ? (
               <span
-                title="Todas las tablas y columnas calificadas existen en el esquema cargado"
+                title="Validación sintáctica de nombres: las tablas y columnas citadas existen en el esquema cargado (no garantiza la lógica de filtros)."
                 className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-jade-500/10 border border-jade-500/25 text-jade-300 font-mono text-[10px] tracking-tight shrink-0"
               >
                 <CheckCircle2 className="w-3 h-3" />
-                <span className="hidden sm:inline">Esquema verificado</span>
-                <span className="sm:hidden">Verificado</span>
+                <span className="hidden sm:inline">Tablas/cols OK</span>
+                <span className="sm:hidden">Cols OK</span>
               </span>
             ) : (
               <span
@@ -269,9 +290,27 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
                 className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-copper-500/15 border border-copper-500/45 text-copper-300 font-mono text-[10px] tracking-tight shrink-0"
               >
                 <AlertTriangle className="w-3 h-3" />
-                Revisar esquema
+                Tabla/col ausente
               </span>
             )
+          )}
+          {isExecutableReadOnly && mergedSemanticWarnings.length > 0 && (
+            <span
+              title={mergedSemanticWarnings.join(' | ')}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/45 text-rose-300 font-mono text-[10px] tracking-tight shrink-0"
+            >
+              <AlertTriangle className="w-3 h-3" />
+              Alerta lógica
+            </span>
+          )}
+          {isExecutableReadOnly && mergedSemanticWarnings.length === 0 && liveSemantics.hasJoinsOrAggregations && (
+            <span
+              title="Validación semántica de JOIN y agregaciones: sin filtros en LEFT JOIN que distorsionen SUM/COUNT ni WHERE que anulen filas sin coincidencias."
+              className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-elevated border border-line-subtle text-ink-secondary font-mono text-[10px] tracking-tight shrink-0"
+            >
+              <CheckCircle2 className="w-3 h-3 text-jade-400" />
+              JOIN/SUM OK
+            </span>
           )}
           {isExecutableReadOnly ? (
             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-jade-500/10 border border-jade-500/25 text-jade-400 font-mono text-[10px] uppercase tracking-wider shrink-0">
@@ -402,9 +441,32 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
         <div className="px-3 py-1.5 bg-copper-500/10 border-t border-copper-500/30 text-copper-300 text-[11px] flex items-center gap-1.5">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           <span>
-            Referencia fuera del esquema actual:{' '}
+            Tabla o columna fuera del esquema cargado:{' '}
             <span className="font-mono text-ink-primary">{effectiveGrounding.refs.join(', ')}</span>. Si agregaste
-            tablas recientes, ejecuta <span className="font-mono">/recargar</span>.
+            objetos recientes, ejecuta <span className="font-mono">/recargar</span>.
+          </span>
+        </div>
+      )}
+
+      {isExecutableReadOnly && mergedSemanticWarnings.length > 0 && (
+        <div className="px-3 py-1.5 bg-rose-950/35 border-t border-rose-500/35 text-rose-200 text-[11px] space-y-1">
+          {mergedSemanticWarnings.map((warn, idx) => (
+            <div key={idx} className="flex items-start gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+              <span className="leading-snug">{warn}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {isExecutableReadOnly && mergedSemanticWarnings.length === 0 && mergedAssumptions.length > 0 && (
+        <div className="px-3 py-1.5 bg-rail/60 border-t border-line-subtle text-ink-secondary text-[11px] flex items-start gap-1.5">
+          <Info className="w-3.5 h-3.5 text-copper-400 shrink-0 mt-0.5" />
+          <span className="leading-snug">
+            <strong className="font-mono text-[10px] uppercase tracking-wider text-ink-primary mr-1">
+              Supuestos:
+            </strong>
+            {mergedAssumptions.join(' · ')}
           </span>
         </div>
       )}

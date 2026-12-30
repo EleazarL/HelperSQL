@@ -1,4 +1,5 @@
 import { validateSqlAgainstSchema } from './schemaGrounding';
+import { analyzeSqlSemantics } from './sqlSemanticCheck';
 import {
   AiConfig,
   AiModelOption,
@@ -697,19 +698,23 @@ Reglas estrictas:
    - Para cualquier consulta de análisis o búsqueda de datos, genera EXCLUSIVAMENTE sentencias SELECT (o WITH ... SELECT) de solo lectura.
    - EXCEPCIÓN DE REFERENCIA (SOLO COPIAR): ÚNICAMENTE cuando el usuario pregunte explícitamente CÓMO insertar, actualizar, eliminar o crear registros/objetos (ej. "¿cómo hago un INSERT...?", "dame el script para borrar/actualizar..."), SÍ puedes proporcionarle el script SQL de referencia adaptado a sus tablas y columnas reales (incluyendo buenas prácticas como WHERE específico o transacción de seguridad), pero DEBES aclararle en "message" que HelperSQL bloquea su ejecución directa y que el script es únicamente para copiarlo y ejecutarlo manualmente en su propia consola / SSMS / SQL Editor.
 2. CERO ALUCINACIONES: Usa ÚNICAMENTE tablas y columnas que existan exactamente en el ESQUEMA REAL proporcionado. Nunca inventes nombres ni supongas columnas que no aparezcan en el esquema.
-3. Si la petición es ambigua y hay 2 o más tablas candidatas, pon "needsClarification": true, lista las tablas reales en "candidateTables" y pregunta brevemente cuál usar.
-4. ${dialectRule}
-5. EXPLICACIÓN BREVE Y SENCILLA (nivel "${skillLevel}", español claro):
-   - "message": 1 sola frase corta y directa (máximo 1-2 líneas) indicando qué devuelve la consulta. Sin relleno ni textos largos.
-   - "explanation": máximo 3 o 4 viñetas MUY CORTAS (1 sola línea sencilla por viñeta). Explica qué tablas usa, qué filtra o agrupa y qué resultado muestra, sin párrafos largos.
-6. Responde SIEMPRE en JSON estricto con este formato:
+3. EXACTITUD SEMÁNTICA EN LEFT JOIN, FILTROS Y AGREGACIONES:
+   - Si debes conservar filas principales sin coincidencias (ej. clientes sin pedidos con LEFT JOIN) Y ADEMÁS filtrar una tabla relacionada (ej. excluir productos discontinuados), JAMÁS pongas el filtro solo en el ON de un LEFT JOIN mientras haces SUM/AVG/COUNT sobre una tabla previa (eso solo deja la tabla derecha en NULL y sigue sumando las filas excluidas), ni pongas ese filtro en WHERE sobre la tabla derecha (eso elimina las filas principales sin coincidencias).
+   - Patrón obligatorio en ese caso: pre-filtra y agrupa el detalle en un CTE (usando INNER JOIN + WHERE) y haz LEFT JOIN desde la tabla principal hacia ese CTE con COALESCE(..., 0), O condiciona explícitamente cada agregación con SUM(CASE WHEN <condición_válida> THEN <expresión> ELSE 0 END).
+   - Con LEFT JOIN + GROUP BY nunca uses COUNT(*) para contar hijos; usa COUNT(tabla_hija.columna_pk) para que sin coincidencias devuelva 0.
+4. Si la petición es ambigua y hay 2 o más tablas candidatas, pon "needsClarification": true, lista las tablas reales en "candidateTables" y pregunta brevemente cuál usar.
+5. ${dialectRule}
+6. EXPLICACIÓN BREVE Y SUPUESTOS CLAROS (nivel "${skillLevel}", español claro):
+   - "message": 1 sola frase corta y directa (máximo 1-2 líneas) indicando qué devuelve la consulta. Sin relleno.
+   - "explanation": máximo 3 o 4 viñetas MUY CORTAS (1 sola línea por viñeta). Incluye siempre en 1 viñeta los supuestos clave aplicados (ej. conservación de registros sin pedidos en 0, exclusión aplicada o criterio de desempate).
+7. Responde SIEMPRE en JSON estricto con este formato:
 {
   "message": "Frase breve en español",
   "needsClarification": false,
   "candidateTables": [],
   "title": "Título corto de la consulta",
   "sql": "SELECT ...;",
-  "explanation": ["Consulta la tabla X.", "Filtra por Y.", "Ordena por Z."]
+  "explanation": ["Consulta X y excluye Y.", "Conserva clientes sin pedidos con monto 0.", "Ordena top N con desempate por ID."]
 }
 Si no corresponde generar SQL, omite "sql" o déjalo vacío.
 
@@ -726,18 +731,31 @@ ${schemaContext}`;
     let parsed = parseJsonSafely<Partial<AiQueryResponse>>(raw);
     let sql = parsed.sql?.trim() || undefined;
     let grounding = sql ? validateSqlAgainstSchema(sql, schema) : null;
+    let semantics = sql ? analyzeSqlSemantics(sql, schema) : null;
 
-    // 1 silent self-correction retry if the LLM hallucinated a table or qualified column
-    if (sql && grounding && !grounding.verified) {
+    // 1 silent self-correction retry if the LLM hallucinated a table/column OR committed a semantic JOIN/aggregation error
+    const hasSchemaError = Boolean(sql && grounding && !grounding.verified);
+    const hasSemanticError = Boolean(sql && semantics && !semantics.passed);
+
+    if (sql && (hasSchemaError || hasSemanticError)) {
+      const feedbackParts: string[] = [];
+      if (hasSchemaError && grounding) {
+        feedbackParts.push(
+          `CORRECCIÓN DE NOMBRES: Tu SQL incluyó referencias que NO existen en el esquema real (${grounding.unverifiedRefs.join(', ')}). Usa ÚNICAMENTE tablas y columnas exactas del ESQUEMA REAL.`
+        );
+      }
+      if (hasSemanticError && semantics) {
+        feedbackParts.push(...semantics.issues.map((iss) => iss.retryHint));
+      }
+
       const retryTurns: ChatTurn[] = [
         ...turns,
         { role: 'assistant', content: raw.slice(0, MAX_USER_MESSAGE_CHARS) },
         {
           role: 'user',
           content:
-            `CORRECCIÓN DE ESQUEMA: Tu SQL incluyó nombres que NO existen en el esquema real (${grounding.unverifiedRefs.join(', ')}). ` +
-            `Reescribe la consulta usando ÚNICAMENTE tablas y columnas exactas del ESQUEMA REAL proporcionado. ` +
-            `Responde con el mismo JSON estricto y mantén "message" en 1 frase corta y "explanation" en máximo 3-4 viñetas de 1 línea.`
+            `${feedbackParts.join('\n\n')}\n\n` +
+            `Reescribe el SQL corrigiendo lo anterior y responde con el mismo JSON estricto ("message" en 1 frase corta y "explanation" en máximo 3-4 viñetas de 1 línea indicando supuestos clave).`
         }
       ];
       try {
@@ -748,9 +766,10 @@ ${schemaContext}`;
           parsed = retryParsed;
           sql = retrySql;
           grounding = validateSqlAgainstSchema(retrySql, schema);
+          semantics = analyzeSqlSemantics(retrySql, schema);
         }
       } catch {
-        // Keep initial response with unverifiedRefs flag so UI warns the user cleanly
+        // Keep initial response with unverifiedRefs / semanticWarnings flags so UI alerts the user
       }
     }
 
@@ -762,7 +781,10 @@ ${schemaContext}`;
       title: parsed.title?.trim() || 'Consulta SQL',
       explanation: normalizeBriefExplanation(parsed.explanation, 4),
       schemaVerified: grounding ? grounding.verified : undefined,
-      unverifiedRefs: grounding && !grounding.verified ? grounding.unverifiedRefs : undefined
+      unverifiedRefs: grounding && !grounding.verified ? grounding.unverifiedRefs : undefined,
+      semanticWarnings:
+        semantics && !semantics.passed ? semantics.issues.map((i) => i.summary) : undefined,
+      assumptions: semantics && semantics.assumptions.length > 0 ? semantics.assumptions : undefined
     };
   } catch {
     return {
@@ -783,7 +805,7 @@ export async function explainSqlWithAi(
   const systemPrompt = `Eres HelperSQL. Explica código SQL en español claro y muy sencillo (nivel "${skillLevel}").
 Reglas de brevedad OBLIGATORIAS:
 - Primera línea: 1 frase directa que diga qué hace la consulta.
-- Debajo: máximo 3 o 4 viñetas muy cortas (1 sola línea por viñeta) con los puntos clave (tablas, uniones, filtros, orden o límite).
+- Debajo: máximo 3 o 4 viñetas muy cortas (1 sola línea por viñeta) con los puntos clave (tablas, filtros/agregaciones y supuestos como conservación de filas sin coincidencias en LEFT JOIN o criterio de desempate).
 - NO escribas introducciones largas, ni párrafos extensos, ni despedidas.`;
 
   const prompt = objectName
@@ -809,7 +831,7 @@ export async function fixSqlErrorWithAi(
       : schema.engine === 'mysql'
       ? 'MySQL / MariaDB'
       : 'Microsoft SQL Server (T-SQL)';
-  const systemPrompt = `Eres un experto en ${dialect}. Corrige la consulta de SOLO LECTURA (SELECT) que falló basándote en el error exacto y el esquema real. Jamás devuelvas sentencias de escritura ni inventes tablas o columnas.
+  const systemPrompt = `Eres un experto en ${dialect}. Corrige la consulta de SOLO LECTURA (SELECT) que falló basándote en el error exacto y el esquema real. Jamás devuelvas sentencias de escritura, nunca inventes tablas/columnas y respeta la semántica de LEFT JOIN + agregaciones (usa CASE WHEN o CTE pre-filtrado para no sobreestimar SUM ni eliminar filas sin coincidencias).
 Responde en JSON estricto y MUY BREVE:
 {
   "message": "1 frase corta explicando qué falló y cómo se corrigió",
@@ -817,7 +839,7 @@ Responde en JSON estricto y MUY BREVE:
   "candidateTables": [],
   "title": "Consulta corregida",
   "sql": "SELECT ...;",
-  "explanation": ["Corrección breve 1", "Corrección breve 2"]
+  "explanation": ["Corrección breve 1", "Supuesto o filtro preservado"]
 }
 
 ESQUEMA REAL:
@@ -838,6 +860,7 @@ ${schemaContext}`;
   const parsed = parseJsonSafely<Partial<AiQueryResponse>>(raw);
   const fixedSql = parsed.sql?.trim() || undefined;
   const grounding = fixedSql ? validateSqlAgainstSchema(fixedSql, schema) : null;
+  const semantics = fixedSql ? analyzeSqlSemantics(fixedSql, schema) : null;
 
   return {
     message: parsed.message?.trim() || 'Propuesta de corrección:',
@@ -847,6 +870,9 @@ ${schemaContext}`;
     title: parsed.title?.trim() || 'Consulta corregida',
     explanation: normalizeBriefExplanation(parsed.explanation, 3),
     schemaVerified: grounding ? grounding.verified : undefined,
-    unverifiedRefs: grounding && !grounding.verified ? grounding.unverifiedRefs : undefined
+    unverifiedRefs: grounding && !grounding.verified ? grounding.unverifiedRefs : undefined,
+    semanticWarnings:
+      semantics && !semantics.passed ? semantics.issues.map((i) => i.summary) : undefined,
+    assumptions: semantics && semantics.assumptions.length > 0 ? semantics.assumptions : undefined
   };
 }

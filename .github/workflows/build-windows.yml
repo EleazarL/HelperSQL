@@ -121,7 +121,7 @@ jobs:
         run: |
           $tag = $env:RELEASE_TAG
           $ver = $env:RELEASE_VERSION
-          $title = "HelperSQL v$ver (Beta) — Verificación Anti-Alucinación SQL, Memoria IA Visible y DeepSeek"
+          $title = "HelperSQL v$ver (Beta) — Validación Semántica JOIN/SUM, Sellos Separados y DeepSeek"
           $setupName = "HelperSQL-Setup-$ver.exe"
           $portableName = "HelperSQL-Portable-$ver.exe"
           $setupPath = "release/$setupName"
@@ -129,12 +129,13 @@ jobs:
           $checksumPath = "release/SHA256SUMS.txt"
 
           $notesBody = @(
-            "## HelperSQL v$ver — Canal Beta (Anti-Alucinación SQL + Memoria IA Visible + DeepSeek)"
+            "## HelperSQL v$ver — Canal Beta (Validación Semántica JOIN/SUM + Sellos Separados + DeepSeek)"
             ''
             '> **Pre-release Beta unificada:** conserva tus conexiones y sesiones, usa icono **BETA** en Windows y puedes volver a Estable (`v1.5.44`) en 1 clic desde **Actualizaciones y Notas Release**.'
             ''
             '### ¿Qué incluye esta Beta v1.6?'
-            '- **Verificación determinista anti-alucinación SQL (`Esquema verificado` / `Revisar esquema`):** cada consulta generada se valida contra tus tablas, vistas y columnas reales cargadas; si la IA inventa un nombre, HelperSQL intenta 1 autocorrección silenciosa con el esquema real y muestra el sello de verificación en la tarjeta SQL.'
+            '- **Validación semántica de `LEFT JOIN` y agregaciones + autocorrección:** detecta y corrige filtros en `LEFT JOIN ... ON` que no excluyen filas dentro de `SUM`/`COUNT`, filtros `WHERE` o `INNER JOIN` que anulan `LEFT JOIN`, y `COUNT(*)` sobre uniones externas.'
+            '- **Sellos separados (`Tablas/cols OK` vs `JOIN/SUM OK` / `Alerta lógica`) + `Supuestos`:** separa la existencia de nombres en el esquema de la validación lógica de la consulta y muestra los supuestos clave aplicados.'
             '- **Explicaciones breves y origen claro (`Resumen IA` vs `Desglose local`):** explicaciones cortas y fáciles de leer (1 frase + 3–4 viñetas de una línea), diferenciando cuándo responde la IA y cuándo es un desglose local inmediato.'
             '- **Controles visibles en la consola y comandos `/` ejecutables:** botones directos para **Esquema** (`/recargar`), **Memoria IA (`N/8`)** (`/contexto`) y **Limpiar** (`/limpiar`), más aviso preventivo a partir de 6 turnos para reiniciar la memoria en 1 clic.'
             '- **Copiar resultados en tabla + tarjetas separadas para múltiples `SELECT`:** botón **Copiar tabla** (formato listo para Excel/Sheets) junto a **Exportar CSV**, y división automática en tarjetas ejecutables independientes cuando una respuesta incluye varios `SELECT`/`WITH` de solo lectura.'

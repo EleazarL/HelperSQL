@@ -1,5 +1,6 @@
 import { checkReadOnlySqlLexical } from '../../electron/services/sqlLexicalCheck';
 import { validateSqlAgainstSchema } from '../../electron/services/schemaGrounding';
+import { analyzeSqlSemantics } from '../../electron/services/sqlSemanticCheck';
 import { DatabaseSchema } from '../types';
 
 function stripCommentsAndStrings(sql: string): string {
@@ -29,6 +30,7 @@ export function buildLocalSqlBreakdown(
   const cleaned = stripCommentsAndStrings(sql).replace(/\s+/g, ' ').trim();
   const readOnly = checkReadOnlySqlLexical(sql);
   const grounding = validateSqlAgainstSchema(sql, schema);
+  const semantics = analyzeSqlSemantics(sql, schema);
 
   // 1. Source tables & JOINs
   const joinMatches = cleaned.match(/\b(?:INNER|LEFT|RIGHT|FULL|CROSS)?\s*JOIN\b/gi) || [];
@@ -100,13 +102,17 @@ export function buildLocalSqlBreakdown(
     lines.push(`Limita la vista a un máximo de ${limitNum} fila(s).`);
   }
 
-  // 4. Schema grounding & read-only status (keep total <= 4 short lines)
+  // 4. Semantic alert, assumptions, or schema/read-only status (keep total <= 4 short lines)
   if (!readOnly.allowed) {
     lines.push('Script de referencia: solo para copiar en tu consola o SSMS (ejecución bloqueada aquí).');
+  } else if (!semantics.passed && semantics.issues.length > 0) {
+    lines.push(`Alerta lógica: ${semantics.issues[0].summary}`);
   } else if (!grounding.verified && grounding.unverifiedRefs.length > 0) {
-    lines.push(`Revisar antes de ejecutar: ${grounding.unverifiedRefs.slice(0, 3).join(', ')} no figura en el esquema.`);
+    lines.push(`Revisar nombres: ${grounding.unverifiedRefs.slice(0, 3).join(', ')} no figura en el esquema.`);
+  } else if (semantics.assumptions.length > 0) {
+    lines.push(`Supuesto: ${semantics.assumptions.slice(0, 2).join(' ')}`);
   } else if (lines.length < 4) {
-    lines.push('Verificada como solo lectura sobre las tablas cargadas de tu sesión.');
+    lines.push('Tablas verificadas en el esquema actual (consulta de solo lectura).');
   }
 
   return lines.slice(0, 4);

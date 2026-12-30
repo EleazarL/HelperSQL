@@ -284,6 +284,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
         explanation: reply.explanation,
         schemaVerified: reply.schemaVerified,
         unverifiedRefs: reply.unverifiedRefs,
+        semanticWarnings: reply.semanticWarnings,
+        assumptions: reply.assumptions,
         candidateTables: reply.needsClarification ? reply.candidateTables : undefined
       };
       if (reply.sql) rememberUsedTables(reply.sql);
@@ -321,7 +323,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
         sqlTitle: fixed.title || 'Consulta corregida',
         explanation: fixed.explanation,
         schemaVerified: fixed.schemaVerified,
-        unverifiedRefs: fixed.unverifiedRefs
+        unverifiedRefs: fixed.unverifiedRefs,
+        semanticWarnings: fixed.semanticWarnings,
+        assumptions: fixed.assumptions
       });
     } catch (err) {
       pushMsg({
@@ -970,6 +974,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     schema={schema}
                     schemaVerified={m.schemaVerified}
                     unverifiedRefs={m.unverifiedRefs}
+                    semanticWarnings={m.semanticWarnings}
+                    assumptions={m.assumptions}
                     sourceMode={m.mode}
                     aiActive={activeMode === 'ai'}
                     fontSize={chatFontSize}

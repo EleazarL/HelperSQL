@@ -136,6 +136,8 @@ export interface ChatMessage {
   autoExecute?: boolean;
   schemaVerified?: boolean;
   unverifiedRefs?: string[];
+  semanticWarnings?: string[];
+  assumptions?: string[];
   explanation?: string[];
   candidateTables?: string[];
   schemaTable?: TableMeta;
@@ -165,6 +167,8 @@ export interface AiQueryResponse {
   explanation?: string[];
   schemaVerified?: boolean;
   unverifiedRefs?: string[];
+  semanticWarnings?: string[];
+  assumptions?: string[];
 }
 
 export interface FavoriteQuery {
