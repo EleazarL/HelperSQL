@@ -4,9 +4,9 @@ Todas las novedades relevantes de **HelperSQL** para la comunidad se documentan 
 
 ---
 
-## v1.5.0-beta — Motores Remotos (SQL Server, PostgreSQL/Supabase y MySQL) y Nuevo Formulario
+## v1.5 — Motores Remotos (SQL Server, PostgreSQL/Supabase y MySQL), Consola SQL Local y Actualizador Blindado
 
-### Novedades (Canal Beta)
+### Novedades de v1.5 Estable
 - **Soporte nativo multi-motor remoto (100% Solo Lectura):**
   - **PostgreSQL / Supabase / Neon** (`pg` con transacciones `BEGIN READ ONLY`, `statement_timeout` y filtrado automático de esquemas internos de Supabase dejando limpios tus esquemas como `public`).
   - **MySQL / MariaDB** (`mysql2` con `multipleStatements: false` y `START TRANSACTION READ ONLY`).
