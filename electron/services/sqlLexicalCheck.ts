@@ -349,6 +349,141 @@ export function checkReadOnlySqlLexical(rawSql: string): LexicalValidationResult
 }
 
 /**
+ * Splits a multi-statement SQL block into individual statements ONLY when every
+ * statement is an independent, valid read-only SELECT/WITH query.
+ * If any statement is non-read-only (e.g. INSERT/UPDATE/DELETE/DDL/BEGIN TRAN),
+ * returns an empty array so the caller keeps the script intact as copy-only.
+ */
+export function splitReadOnlySqlStatements(rawSql: string): string[] {
+  const input = (rawSql || '').trim();
+  if (!input) return [];
+
+  const statements: string[] = [];
+  let start = 0;
+  let i = 0;
+  const len = input.length;
+
+  while (i < len) {
+    const ch = input[i];
+    const next = input[i + 1];
+
+    // Single-line comment
+    if (ch === '-' && next === '-') {
+      i += 2;
+      while (i < len && input[i] !== '\n') i++;
+      continue;
+    }
+
+    // Nested block comment
+    if (ch === '/' && next === '*') {
+      let depth = 1;
+      i += 2;
+      while (i < len && depth > 0) {
+        if (input[i] === '/' && input[i + 1] === '*') {
+          depth++;
+          i += 2;
+        } else if (input[i] === '*' && input[i + 1] === '/') {
+          depth--;
+          i += 2;
+        } else {
+          i++;
+        }
+      }
+      continue;
+    }
+
+    // Single-quoted literal
+    if (ch === "'") {
+      i++;
+      while (i < len) {
+        if (input[i] === '\\' && i + 1 < len) {
+          i += 2;
+        } else if (input[i] === "'" && input[i + 1] === "'") {
+          i += 2;
+        } else if (input[i] === "'") {
+          i++;
+          break;
+        } else {
+          i++;
+        }
+      }
+      continue;
+    }
+
+    // Bracketed identifier
+    if (ch === '[') {
+      i++;
+      while (i < len) {
+        if (input[i] === ']' && input[i + 1] === ']') {
+          i += 2;
+        } else if (input[i] === ']') {
+          i++;
+          break;
+        } else {
+          i++;
+        }
+      }
+      continue;
+    }
+
+    // Double-quoted identifier
+    if (ch === '"') {
+      i++;
+      while (i < len) {
+        if (input[i] === '"' && input[i + 1] === '"') {
+          i += 2;
+        } else if (input[i] === '"') {
+          i++;
+          break;
+        } else {
+          i++;
+        }
+      }
+      continue;
+    }
+
+    // Backtick identifier
+    if (ch === '`') {
+      i++;
+      while (i < len) {
+        if (input[i] === '`' && input[i + 1] === '`') {
+          i += 2;
+        } else if (input[i] === '`') {
+          i++;
+          break;
+        } else {
+          i++;
+        }
+      }
+      continue;
+    }
+
+    if (ch === ';') {
+      const piece = input.slice(start, i).trim();
+      if (piece) {
+        statements.push(`${piece};`);
+      }
+      start = i + 1;
+    }
+
+    i++;
+  }
+
+  const tail = input.slice(start).trim();
+  if (tail) {
+    statements.push(`${tail};`);
+  }
+
+  if (statements.length <= 1) {
+    return [];
+  }
+
+  // Only split if EVERY individual statement is a safe read-only SELECT/WITH
+  const allSafe = statements.every((stmt) => checkReadOnlySqlLexical(stmt).allowed);
+  return allSafe ? statements : [];
+}
+
+/**
  * Protects exported CSV cells against spreadsheet formula injection (=, +, -, @)
  * while preserving genuine numeric values (including negative numbers like -42.5).
  */
@@ -360,4 +495,21 @@ export function sanitizeCsvCell(val: unknown): string {
     return `'${str}`;
   }
   return str;
+}
+
+/**
+ * Formats tabular query results as Tab-Separated Values (TSV) ready to paste cleanly
+ * into Excel, Google Sheets, Notion, Slack, or plain text editors.
+ */
+export function formatResultAsTsv(
+  columns: string[],
+  rows: Array<Record<string, unknown>>
+): string {
+  const cleanCell = (val: unknown): string => {
+    if (val === null || val === undefined) return '';
+    return String(val).replace(/[\t\r\n]+/g, ' ');
+  };
+  const header = columns.map(cleanCell).join('\t');
+  const body = rows.map((row) => columns.map((c) => cleanCell(row[c])).join('\t'));
+  return [header, ...body].join('\n');
 }

@@ -171,3 +171,37 @@ describe('buildLocalSqlBreakdown & slash commands (concise, zero token jargon)',
     expect(help.reply?.text).not.toMatch(/token/i);
   });
 });
+
+describe('splitReadOnlySqlStatements & formatResultAsTsv', () => {
+  it('splits multiple pure read-only SELECT/WITH statements safely', async () => {
+    const { splitReadOnlySqlStatements } = await import('../electron/services/sqlLexicalCheck');
+    const batch = `
+      WITH a AS (SELECT * FROM public.orders)
+      SELECT * FROM a LIMIT 10;
+
+      SELECT ';' AS semi, customer_id FROM public.customers LIMIT 5;
+    `;
+    const parts = splitReadOnlySqlStatements(batch);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toMatch(/^WITH a AS/i);
+    expect(parts[1]).toContain("';'");
+  });
+
+  it('refuses to split when any statement is non-read-only (stacked write injection)', async () => {
+    const { splitReadOnlySqlStatements } = await import('../electron/services/sqlLexicalCheck');
+    const malicious = `SELECT * FROM public.orders LIMIT 5; DELETE FROM public.orders WHERE order_id = 1;`;
+    expect(splitReadOnlySqlStatements(malicious)).toEqual([]);
+  });
+
+  it('formats tabular results as clean TSV ready for Excel/Sheets clipboard paste', async () => {
+    const { formatResultAsTsv } = await import('../electron/services/sqlLexicalCheck');
+    const tsv = formatResultAsTsv(
+      ['category_name', 'units_sold', 'note'],
+      [
+        { category_name: 'Beverages', units_sold: 623, note: 'linea1\nlinea2\tfin' },
+        { category_name: 'Seafood', units_sold: 539, note: null }
+      ]
+    );
+    expect(tsv).toBe('category_name\tunits_sold\tnote\nBeverages\t623\tlinea1 linea2 fin\nSeafood\t539\t');
+  });
+});

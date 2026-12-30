@@ -19,7 +19,10 @@ import {
   Terminal,
   Trash2
 } from 'lucide-react';
-import { checkReadOnlySqlLexical } from '../../electron/services/sqlLexicalCheck';
+import {
+  checkReadOnlySqlLexical,
+  splitReadOnlySqlStatements
+} from '../../electron/services/sqlLexicalCheck';
 import {
   AppSettings,
   ChatMessage,
@@ -206,22 +209,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
     // 2. Direct SQL execution (ALWAYS in SQL Local mode, or when user writes SELECT/WITH directly in AI mode)
     const directSql = isDirectSqlStatement(text);
     const lexicalCheck = checkReadOnlySqlLexical(text);
+    const splitDirectSelects = directSql && !lexicalCheck.allowed ? splitReadOnlySqlStatements(text) : [];
 
     if (activeMode === 'local' || directSql) {
       pushMsg({ role: 'user', mode: 'local', text });
 
-      if (directSql && lexicalCheck.allowed) {
+      if (directSql && (lexicalCheck.allowed || splitDirectSelects.length > 1)) {
         rememberUsedTables(text);
+        const isMulti = splitDirectSelects.length > 1;
         pushMsg(
           {
             role: 'assistant',
             mode: 'local',
-            text: `Ejecutando consulta local en ${schema.database} (Solo lectura):`,
+            text: isMulti
+              ? `Se detectaron ${splitDirectSelects.length} consultas SELECT en ${schema.database}. Cada una quedó lista para ejecutarse por separado:`
+              : `Ejecutando consulta local en ${schema.database} (Solo lectura):`,
             sql: text,
             sqlTitle: 'Consulta SQL Local',
-            autoExecute: true
+            autoExecute: !isMulti
           },
-          true
+          !isMulti
         );
         return;
       }
@@ -925,28 +932,58 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 </div>
               )}
 
-              {m.sql && activeSession && (
-                <SqlCodeCard
-                  connectionId={activeSession.connectionId}
-                  title={m.sqlTitle || 'Consulta SQL'}
-                  sql={m.sql}
-                  database={schema?.database || ''}
-                  schema={schema}
-                  schemaVerified={m.schemaVerified}
-                  unverifiedRefs={m.unverifiedRefs}
-                  sourceMode={m.mode}
-                  aiActive={activeMode === 'ai'}
-                  fontSize={chatFontSize}
-                  isFavorite={settings.favorites.some((f) => f.sql.trim() === m.sql?.trim())}
-                  initialExplanation={m.explanation}
-                  autoExecute={liveAutoExecIdsRef.current.has(m.id)}
-                  hasApiKey={hasApiKey}
-                  onOpenKeyword={onOpenKeyword}
-                  onToggleFavorite={onToggleFavorite}
-                  onLoadInConsole={(loadedSql) => setInput(loadedSql)}
-                  onFixWithAi={hasApiKey ? handleFixWithAi : undefined}
-                />
-              )}
+              {m.sql && activeSession && (() => {
+                const splitStmts = splitReadOnlySqlStatements(m.sql);
+                if (splitStmts.length > 1) {
+                  return (
+                    <div className="space-y-2.5">
+                      {splitStmts.map((stmt, idx) => (
+                        <SqlCodeCard
+                          key={`${m.id}-stmt-${idx}`}
+                          connectionId={activeSession.connectionId}
+                          title={`${m.sqlTitle || 'Consulta SQL'} (${idx + 1}/${splitStmts.length})`}
+                          sql={stmt}
+                          database={schema?.database || ''}
+                          schema={schema}
+                          sourceMode={m.mode}
+                          aiActive={activeMode === 'ai'}
+                          fontSize={chatFontSize}
+                          isFavorite={settings.favorites.some((f) => f.sql.trim() === stmt.trim())}
+                          initialExplanation={idx === 0 ? m.explanation : undefined}
+                          autoExecute={false}
+                          hasApiKey={hasApiKey}
+                          onOpenKeyword={onOpenKeyword}
+                          onToggleFavorite={onToggleFavorite}
+                          onLoadInConsole={(loadedSql) => setInput(loadedSql)}
+                          onFixWithAi={hasApiKey ? handleFixWithAi : undefined}
+                        />
+                      ))}
+                    </div>
+                  );
+                }
+                return (
+                  <SqlCodeCard
+                    connectionId={activeSession.connectionId}
+                    title={m.sqlTitle || 'Consulta SQL'}
+                    sql={m.sql}
+                    database={schema?.database || ''}
+                    schema={schema}
+                    schemaVerified={m.schemaVerified}
+                    unverifiedRefs={m.unverifiedRefs}
+                    sourceMode={m.mode}
+                    aiActive={activeMode === 'ai'}
+                    fontSize={chatFontSize}
+                    isFavorite={settings.favorites.some((f) => f.sql.trim() === m.sql?.trim())}
+                    initialExplanation={m.explanation}
+                    autoExecute={liveAutoExecIdsRef.current.has(m.id)}
+                    hasApiKey={hasApiKey}
+                    onOpenKeyword={onOpenKeyword}
+                    onToggleFavorite={onToggleFavorite}
+                    onLoadInConsole={(loadedSql) => setInput(loadedSql)}
+                    onFixWithAi={hasApiKey ? handleFixWithAi : undefined}
+                  />
+                );
+              })()}
             </div>
           )
         )}

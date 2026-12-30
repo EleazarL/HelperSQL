@@ -19,6 +19,7 @@ import {
 import { validateSqlAgainstSchema } from '../../electron/services/schemaGrounding';
 import {
   checkReadOnlySqlLexical,
+  formatResultAsTsv,
   sanitizeCsvCell
 } from '../../electron/services/sqlLexicalCheck';
 import { SORTED_GLOSSARY_KEYS } from '../data/glossary';
@@ -75,6 +76,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedTable, setCopiedTable] = useState(false);
   const [aiExplain, setAiExplain] = useState<string | null>(null);
   const [localExplain, setLocalExplain] = useState<string[] | null>(null);
   const [explaining, setExplaining] = useState(false);
@@ -223,6 +225,18 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
       .join('\n');
     const safeName = `${title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40) || 'consulta'}.csv`;
     await window.helperSql.saveFile(safeName, `\uFEFF${header}\n${body}`, 'Archivo CSV', 'csv');
+  };
+
+  const handleCopyTable = async () => {
+    if (!result || result.columns.length === 0) return;
+    try {
+      const tsv = formatResultAsTsv(result.columns, result.rows);
+      await navigator.clipboard.writeText(tsv);
+      setCopiedTable(true);
+      setTimeout(() => setCopiedTable(false), 1800);
+    } catch {
+      // ignore
+    }
   };
 
   const codeFontSize = Math.max(11, fontSize - 1);
@@ -499,7 +513,7 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
                           return (
                             <td
                               key={col}
-                              className={`px-2.5 py-1.5 whitespace-nowrap text-ink-primary max-w-[260px] truncate ${
+                              className={`px-2.5 py-1.5 whitespace-nowrap text-ink-primary max-w-[260px] truncate select-text ${
                                 isNumeric ? 'font-mono tabular-nums text-right text-copper-300/95' : ''
                               }`}
                               title={val === null || val === undefined ? 'NULL' : String(val)}
@@ -525,13 +539,29 @@ export const SqlCodeCard: React.FC<SqlCodeCardProps> = ({
                   <span className="text-jade-400">{result.elapsedMs} ms</span>
                   {result.truncated ? ' · límite aplicado' : ''}
                 </span>
-                <button
-                  onClick={handleExportCsv}
-                  className="inline-flex items-center gap-1 text-copper-400 hover:text-copper-300 font-medium cursor-pointer transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Exportar CSV
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleCopyTable}
+                    title="Copiar resultados en formato tabular (listo para pegar en Excel o Google Sheets)"
+                    className="inline-flex items-center gap-1 text-jade-400 hover:text-jade-300 font-medium cursor-pointer transition-colors"
+                  >
+                    {copiedTable ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    {copiedTable ? 'Tabla copiada' : 'Copiar tabla'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-1 text-copper-400 hover:text-copper-300 font-medium cursor-pointer transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Exportar CSV
+                  </button>
+                </div>
               </div>
             </>
           )}
