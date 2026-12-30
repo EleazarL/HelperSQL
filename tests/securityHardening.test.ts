@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildOpenAiChatPayload,
   filterGeminiGenerateModels,
   filterOpenAiChatModels,
   listAiModels,
@@ -40,7 +41,7 @@ describe('Protección de tokens, API Keys y presupuesto de prompt (aiService)', 
     expect(() => validateAzureEndpointUrl('no-es-url')).toThrow(/URL válida/);
   });
 
-  it('filtra modelos de chat válidos (OpenAI/Gemini) y bloquea consulta sin token (DeepSeek/OpenAI)', async () => {
+  it('filtra modelos de chat válidos (OpenAI/Gemini), usa max_completion_tokens en GPT-5/o-series y bloquea sin token', async () => {
     const oai = filterOpenAiChatModels([
       'text-embedding-3-small',
       'whisper-1',
@@ -50,6 +51,15 @@ describe('Protección de tokens, API Keys y presupuesto de prompt (aiService)', 
       'o4-mini'
     ]);
     expect(oai.map((m) => m.id)).toEqual(['gpt-4.1-mini', 'gpt-4o-mini', 'o4-mini']);
+
+    const gpt5Payload = buildOpenAiChatPayload('gpt-5.4-mini', 'sys', [{ role: 'user', content: 'hi' }], false);
+    expect(gpt5Payload).toHaveProperty('max_completion_tokens', 4096);
+    expect(gpt5Payload).not.toHaveProperty('max_tokens');
+    expect(gpt5Payload).not.toHaveProperty('temperature');
+
+    const gpt4oPayload = buildOpenAiChatPayload('gpt-4o-mini', 'sys', [{ role: 'user', content: 'hi' }], true);
+    expect(gpt4oPayload).toHaveProperty('max_completion_tokens', 1600);
+    expect(gpt4oPayload).toHaveProperty('temperature', 0.15);
 
     const gem = filterGeminiGenerateModels([
       { name: 'models/embedding-001', supportedGenerationMethods: ['embedContent'] },

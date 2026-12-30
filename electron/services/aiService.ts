@@ -415,6 +415,95 @@ export async function listAiModels(ai: AiConfig): Promise<AiModelsResult> {
   }
 }
 
+export function isReasoningOrGpt5Model(model: string): boolean {
+  return /^(?:gpt-5|o[134](?:-|$))/i.test((model || '').trim());
+}
+
+export function buildOpenAiChatPayload(
+  model: string,
+  systemPrompt: string,
+  messages: ChatTurn[],
+  expectJson: boolean,
+  options?: { includeModelField?: boolean; useMaxCompletionTokens?: boolean }
+): Record<string, unknown> {
+  const isModern = isReasoningOrGpt5Model(model);
+  const useCompletionTokens = options?.useMaxCompletionTokens ?? true;
+  const tokenBudget = isModern ? 4096 : AI_MAX_OUTPUT_TOKENS;
+  const payload: Record<string, unknown> = {
+    ...(options?.includeModelField === false ? {} : { model }),
+    ...(isModern ? {} : { temperature: 0.15 }),
+    ...(useCompletionTokens
+      ? { max_completion_tokens: tokenBudget }
+      : { max_tokens: tokenBudget }),
+    ...(expectJson ? { response_format: { type: 'json_object' } } : {}),
+    messages: [{ role: 'system', content: systemPrompt }, ...messages]
+  };
+  return payload;
+}
+
+async function postOpenAiCompatibleWithRetry(
+  url: string,
+  headers: Record<string, string>,
+  initialPayload: Record<string, unknown>,
+  providerLabel: string,
+  apiKey: string
+): Promise<string> {
+  let payload: Record<string, unknown> = { ...initialPayload };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(url, {
+      method: 'POST',
+      signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
+      headers,
+      body: JSON.stringify(payload)
+    });
+
+    if (res.ok) {
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) throw new Error(`${providerLabel} devolvió una respuesta vacía.`);
+      return content;
+    }
+
+    const body = await res.text();
+    if (res.status === 400 && attempt === 0) {
+      const nextPayload = { ...payload };
+      let adjusted = false;
+
+      if (/max_completion_tokens/i.test(body) && 'max_tokens' in nextPayload) {
+        nextPayload.max_completion_tokens = nextPayload.max_tokens;
+        delete nextPayload.max_tokens;
+        adjusted = true;
+      } else if (/max_tokens/i.test(body) && 'max_completion_tokens' in nextPayload) {
+        nextPayload.max_tokens = nextPayload.max_completion_tokens;
+        delete nextPayload.max_completion_tokens;
+        adjusted = true;
+      }
+
+      if (/temperature/i.test(body) && 'temperature' in nextPayload) {
+        delete nextPayload.temperature;
+        adjusted = true;
+      }
+
+      if (/response_format/i.test(body) && 'response_format' in nextPayload) {
+        delete nextPayload.response_format;
+        adjusted = true;
+      }
+
+      if (adjusted) {
+        payload = nextPayload;
+        continue;
+      }
+    }
+
+    throw new Error(`${providerLabel} HTTP ${res.status}: ${redactSecrets(body.slice(0, 300), apiKey)}`);
+  }
+
+  throw new Error(`${providerLabel} no devolvió una respuesta válida.`);
+}
+
 async function callCloudLlm(
   ai: AiConfig,
   systemPrompt: string,
@@ -437,31 +526,20 @@ async function callCloudLlm(
       if (!model) {
         throw new Error('Selecciona un modelo de OpenAI cargado desde tu API Key en Ajustes.');
       }
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
-        headers: {
+      const payload = buildOpenAiChatPayload(model, systemPrompt, trimmedMessages, expectJson, {
+        includeModelField: true,
+        useMaxCompletionTokens: true
+      });
+      return await postOpenAiCompatibleWithRetry(
+        'https://api.openai.com/v1/chat/completions',
+        {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`
         },
-        body: JSON.stringify({
-          model,
-          temperature: 0.15,
-          max_tokens: AI_MAX_OUTPUT_TOKENS,
-          ...(expectJson ? { response_format: { type: 'json_object' } } : {}),
-          messages: [{ role: 'system', content: systemPrompt }, ...trimmedMessages]
-        })
-      });
-      if (!res.ok) {
-        const body = await res.text();
-        throw new Error(`OpenAI HTTP ${res.status}: ${redactSecrets(body.slice(0, 300), apiKey)}`);
-      }
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      const content = data.choices?.[0]?.message?.content;
-      if (!content) throw new Error('OpenAI devolvió una respuesta vacía.');
-      return content;
+        payload,
+        'OpenAI',
+        apiKey
+      );
     }
 
     if (ai.provider === 'deepseek') {
@@ -470,31 +548,23 @@ async function callCloudLlm(
         throw new Error('Selecciona un modelo de DeepSeek cargado desde tu API Key en Ajustes.');
       }
       const isReasoner = /reasoner/i.test(model);
-      const res = await fetch('https://api.deepseek.com/chat/completions', {
-        method: 'POST',
-        signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
-        headers: {
+      const payload: Record<string, unknown> = {
+        model,
+        ...(isReasoner ? {} : { temperature: 0.15 }),
+        max_tokens: isReasoner ? 4096 : AI_MAX_OUTPUT_TOKENS,
+        ...(expectJson && !isReasoner ? { response_format: { type: 'json_object' } } : {}),
+        messages: [{ role: 'system', content: systemPrompt }, ...trimmedMessages]
+      };
+      return await postOpenAiCompatibleWithRetry(
+        'https://api.deepseek.com/chat/completions',
+        {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`
         },
-        body: JSON.stringify({
-          model,
-          ...(isReasoner ? {} : { temperature: 0.15 }),
-          max_tokens: AI_MAX_OUTPUT_TOKENS,
-          ...(expectJson && !isReasoner ? { response_format: { type: 'json_object' } } : {}),
-          messages: [{ role: 'system', content: systemPrompt }, ...trimmedMessages]
-        })
-      });
-      if (!res.ok) {
-        const body = await res.text();
-        throw new Error(`DeepSeek HTTP ${res.status}: ${redactSecrets(body.slice(0, 300), apiKey)}`);
-      }
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      const content = data.choices?.[0]?.message?.content;
-      if (!content) throw new Error('DeepSeek devolvió una respuesta vacía.');
-      return content;
+        payload,
+        'DeepSeek',
+        apiKey
+      );
     }
 
     if (ai.provider === 'azure') {
@@ -505,30 +575,20 @@ async function callCloudLlm(
         throw new Error('Para Azure OpenAI debes configurar el nombre del Deployment en Ajustes.');
       }
       const url = `${endpoint}/openai/deployments/${encodeURIComponent(deployment)}/chat/completions?api-version=${encodeURIComponent(apiVersion)}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
-        headers: {
+      const payload = buildOpenAiChatPayload(deployment, systemPrompt, trimmedMessages, expectJson, {
+        includeModelField: false,
+        useMaxCompletionTokens: isReasoningOrGpt5Model(deployment)
+      });
+      return await postOpenAiCompatibleWithRetry(
+        url,
+        {
           'Content-Type': 'application/json',
           'api-key': apiKey
         },
-        body: JSON.stringify({
-          temperature: 0.15,
-          max_tokens: AI_MAX_OUTPUT_TOKENS,
-          ...(expectJson ? { response_format: { type: 'json_object' } } : {}),
-          messages: [{ role: 'system', content: systemPrompt }, ...trimmedMessages]
-        })
-      });
-      if (!res.ok) {
-        const body = await res.text();
-        throw new Error(`Azure OpenAI HTTP ${res.status}: ${redactSecrets(body.slice(0, 300), apiKey)}`);
-      }
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      const content = data.choices?.[0]?.message?.content;
-      if (!content) throw new Error('Azure OpenAI devolvió una respuesta vacía.');
-      return content;
+        payload,
+        'Azure OpenAI',
+        apiKey
+      );
     }
 
     const model = (ai.model || '').trim();
