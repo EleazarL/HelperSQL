@@ -18,6 +18,7 @@ export interface SqlConnectionConfig {
 }
 
 export type AiProvider = 'openai' | 'deepseek' | 'gemini' | 'azure';
+export const SAVED_API_KEY_SENTINEL = '__SAVED_DPAPI_SECRET__';
 
 export interface AiConfig {
   provider: AiProvider;

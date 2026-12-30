@@ -63,8 +63,8 @@ export const App: React.FC = () => {
   };
 
   const persistSettings = async (next: AppSettings) => {
-    setSettings(next);
-    await window.helperSql.saveSettings(next);
+    const saved = await window.helperSql.saveSettings(next);
+    setSettings(saved);
   };
 
   const ensureConnection = async (connectionId: string): Promise<DatabaseSchema> => {

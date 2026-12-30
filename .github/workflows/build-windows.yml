@@ -137,6 +137,8 @@ jobs:
             '- **Integración oficial de DeepSeek API:** agrega soporte nativo para `api.deepseek.com` (compatible con `deepseek-chat`, `deepseek-reasoner` y modelos disponibles en tu cuenta).'
             '- **Logos vectoriales en cada selector de IA (0 emojis):** desplegable personalizado con isotipo SVG para **OpenAI**, **DeepSeek**, **Google Gemini** y **Azure OpenAI**.'
             '- **Selector de Modelo vacío y bloqueado hasta ingresar token:** ya no se pre-llenan modelos fijos; al pegar tu API Key (o pulsar **Cargar modelos**), HelperSQL consulta al proveedor en vivo y desbloquea únicamente los modelos reales disponibles para tu token.'
+            '- **Token sellado de solo escritura (DPAPI):** al guardar tu API Key queda sellada y oculta (no se puede ver ni editar; nunca regresa en texto plano a la UI). Incluye botón **«Agregar otro token»** y opción de eliminar para rotar credenciales en 1 clic.'
+            '- **Compatibilidad total con OpenAI GPT-5 / o3 / o4:** uso de `max_completion_tokens`, omisión de `temperature` incompatible y reintento automático ante `HTTP 400`.'
             '- **Todo lo de v1.5 Estable incluido:** PostgreSQL/Supabase, SQL Server y MySQL, Consola SQL Local con IntelliSense y comandos `/`, Diagrama ER con iconos vectoriales y actualizador blindado con verificación SHA-256.'
             ''
             '---'
